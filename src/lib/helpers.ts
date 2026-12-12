@@ -1,8 +1,52 @@
 import type { Timestamp } from 'firebase/firestore';
 
 export const STALE_AFTER_MS = 10 * 60 * 1000; // 10 minutes
-export const UPDATE_INTERVAL_MS = 5 * 60 * 1000; // 5 minutes
-export const HISTORY_RETENTION_MS = 24 * 60 * 60 * 1000; // 24 hours
+export const UPDATE_INTERVAL_MS = 60 * 1000; // 1 minute stationary heartbeat when active
+export const HISTORY_RETENTION_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
+
+export function calculateDistanceKm(
+  lat1: number,
+  lon1: number,
+  lat2: number,
+  lon2: number
+): number {
+  const R = 6371;
+  const toRad = (deg: number) => (deg * Math.PI) / 180;
+  const dLat = toRad(lat2 - lat1);
+  const dLon = toRad(lon2 - lon1);
+  const a =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) * Math.sin(dLon / 2);
+  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+export function formatDistance(km: number, lang: 'en' | 'bn'): string {
+  if (!Number.isFinite(km) || km < 0) return '—';
+  if (km < 1) {
+    const meters = Math.round(km * 1000);
+    return lang === 'bn' ? `${meters} মিটার দূরে` : `${meters} m away`;
+  }
+  const fixed = km < 10 ? km.toFixed(1) : Math.round(km).toString();
+  return lang === 'bn' ? `${fixed} কিমি দূরে` : `${fixed} km away`;
+}
+
+export function formatRouteLength(km: number, lang: 'en' | 'bn'): string {
+  if (!Number.isFinite(km) || km <= 0) return lang === 'bn' ? '০ মিটার' : '0 m';
+  if (km < 1) {
+    const meters = Math.round(km * 1000);
+    return lang === 'bn' ? `${meters} মিটার` : `${meters} m`;
+  }
+  const fixed = km < 10 ? km.toFixed(2) : km.toFixed(1);
+  return lang === 'bn' ? `${fixed} কিমি` : `${fixed} km`;
+}
+
+export function toLocalDateKey(ms: number): string {
+  const d = new Date(ms);
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
 
 export function generateSecureId(length = 24): string {
   const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
@@ -62,6 +106,15 @@ export function formatExactTime(ts: Timestamp | null | undefined, lang: 'en' | '
   return date.toLocaleString(lang === 'bn' ? 'bn-BD' : 'en-US', {
     month: 'short',
     day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
+export function formatClockTime(ts: Timestamp | null | undefined, lang: 'en' | 'bn'): string {
+  const ms = timestampToMillis(ts);
+  if (ms === null) return '—';
+  return new Date(ms).toLocaleTimeString(lang === 'bn' ? 'bn-BD' : 'en-US', {
     hour: '2-digit',
     minute: '2-digit',
   });

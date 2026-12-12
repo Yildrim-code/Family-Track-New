@@ -6,6 +6,7 @@ import {
   Link2,
   Map as MapIcon,
   MapPin,
+  MessageSquare,
   Search,
   Settings,
   Users,
@@ -32,6 +33,7 @@ import { SignInView } from './components/SignInView';
 import { PublicShareViewer } from './components/PublicShareViewer';
 import { ProfileSetupView } from './components/ProfileSetupView';
 import { FamilyMapView } from './components/FamilyMapView';
+import { MessagesView } from './components/MessagesView';
 import { PeopleView } from './components/PeopleView';
 import { FamilyManagementView } from './components/FamilyManagementView';
 import { NotificationsView } from './components/NotificationsView';
@@ -65,6 +67,7 @@ import {
   resolveSosAlert,
   sendSosAlert,
   syncUserOnSignIn,
+  updateMemberHistoryPermission,
   updateMemberRole,
   updateUserActiveFamily,
   updateUserLanguage,
@@ -99,7 +102,6 @@ import type {
   FamilyNotification,
   Invitation,
   Language,
-  LocationHistoryPoint,
   MapStyle,
   MemberLocation,
   MembershipRequest,
@@ -164,7 +166,6 @@ function FamilyTrackApp() {
   const [members, setMembers] = useState<FamilyMember[]>([]);
   const [memberProfiles, setMemberProfiles] = useState<Record<string, PublicProfile>>({});
   const [locations, setLocations] = useState<Record<string, MemberLocation>>({});
-  const [historyPoints, setHistoryPoints] = useState<LocationHistoryPoint[]>([]);
   const [sosAlerts, setSosAlerts] = useState<SosAlert[]>([]);
   const [familyNotifications, setFamilyNotifications] = useState<FamilyNotification[]>([]);
 
@@ -179,6 +180,7 @@ function FamilyTrackApp() {
   const [activeTab, setActiveTab] = useState<TabId>('map');
   const [focusUid, setFocusUid] = useState<string | null>(null);
   const [historyMemberUid, setHistoryMemberUid] = useState<string>('');
+  const [chatPeerUid, setChatPeerUid] = useState<string | null>(null);
 
   // Sync Tailwind dark class on <html>
   useEffect(() => {
@@ -224,7 +226,6 @@ function FamilyTrackApp() {
         setMembers([]);
         setMemberProfiles({});
         setLocations({});
-        setHistoryPoints([]);
         setSosAlerts([]);
         setFamilyNotifications([]);
         setUserNotifications([]);
@@ -372,7 +373,6 @@ function FamilyTrackApp() {
       setMembers([]);
       setMemberProfiles({});
       setLocations({});
-      setHistoryPoints([]);
       setSosAlerts([]);
       setFamilyNotifications([]);
       setOutgoingRequests([]);
@@ -418,19 +418,6 @@ function FamilyTrackApp() {
         },
         (err) => {
           handleFirestoreError(err, OperationType.LIST, `${famPath}/locations`);
-        }
-      ),
-      onSnapshot(
-        query(
-          collection(db, famPath, 'locationHistory'),
-          orderBy('recordedAt', 'desc'),
-          limit(200)
-        ),
-        (snap) => {
-          setHistoryPoints(snap.docs.map((d) => d.data() as LocationHistoryPoint));
-        },
-        (err) => {
-          handleFirestoreError(err, OperationType.LIST, `${famPath}/locationHistory`);
         }
       ),
       onSnapshot(
@@ -744,6 +731,7 @@ function FamilyTrackApp() {
 
   const sidebarItems: { id: TabId; label: string; icon: typeof MapIcon; badge?: number; tone?: 'red' | 'blue' }[] = [
     { id: 'map', label: t(lang, 'navMap'), icon: MapIcon },
+    { id: 'messages', label: t(lang, 'navMessages'), icon: MessageSquare },
     { id: 'people', label: t(lang, 'navPeople'), icon: Search, badge: pendingIncomingCount || undefined, tone: 'blue' },
     { id: 'family', label: t(lang, 'navFamily'), icon: Users },
     { id: 'notifications', label: t(lang, 'notifications'), icon: Bell, badge: unreadNotifCount || undefined, tone: 'blue' },
@@ -755,9 +743,9 @@ function FamilyTrackApp() {
 
   const mobileNavItems: { id: TabId; label: string; icon: typeof MapIcon; badge?: number; tone?: 'red' | 'blue' }[] = [
     { id: 'map', label: t(lang, 'navMap'), icon: MapIcon },
+    { id: 'messages', label: t(lang, 'navMessages'), icon: MessageSquare },
     { id: 'people', label: t(lang, 'navPeople'), icon: Search, badge: pendingIncomingCount || undefined, tone: 'blue' },
     { id: 'family', label: t(lang, 'navFamily'), icon: Users },
-    { id: 'sos', label: t(lang, 'navSos'), icon: AlertTriangle, badge: activeSosAlerts.length || undefined, tone: 'red' },
     { id: 'settings', label: t(lang, 'navSettings'), icon: Settings },
   ];
 
@@ -839,6 +827,21 @@ function FamilyTrackApp() {
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => setActiveTab('sos')}
+              aria-label={t(lang, 'navSos')}
+              className={`lg:hidden relative min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-xl border transition-colors ${
+                activeTab === 'sos' || activeSosAlerts.length > 0
+                  ? 'border-red-600 bg-red-50 dark:bg-red-950/50 text-red-600 dark:text-red-400'
+                  : 'border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800'
+              }`}
+            >
+              <AlertTriangle className="h-4 w-4" />
+              {activeSosAlerts.length > 0 && (
+                <span className="absolute -top-1 -right-1 h-2.5 w-2.5 rounded-full bg-red-600" />
+              )}
+            </button>
             <button
               type="button"
               onClick={() => setActiveTab('shares')}
@@ -933,7 +936,13 @@ function FamilyTrackApp() {
           </div>
         )}
 
-        <main className="flex-1 p-4 sm:p-6 pb-24 lg:pb-8 max-w-7xl w-full mx-auto">
+        <main
+          className={
+            activeTab === 'map' && hasActiveFamily
+              ? 'flex-1 w-full p-0 overflow-hidden'
+              : 'flex-1 p-4 sm:p-6 pb-24 lg:pb-8 max-w-7xl w-full mx-auto'
+          }
+        >
           {activeTab === 'map' &&
             (hasActiveFamily ? (
               <FamilyMapView
@@ -949,6 +958,7 @@ function FamilyTrackApp() {
                 onClearFocusUid={() => setFocusUid(null)}
                 mySharingStatus={mySharingStatus}
                 isLocating={geo.isLocating}
+                isWatching={geo.isWatching}
                 geoError={geo.geoError}
                 onClearGeoError={geo.clearGeoError}
                 onStartSharing={geo.startSharing}
@@ -958,6 +968,10 @@ function FamilyTrackApp() {
                 onViewMemberHistory={(uid) => {
                   setHistoryMemberUid(uid);
                   setActiveTab('history');
+                }}
+                onMessageMember={(uid) => {
+                  setChatPeerUid(uid);
+                  setActiveTab('messages');
                 }}
               />
             ) : (
@@ -1075,14 +1089,29 @@ function FamilyTrackApp() {
             />
           )}
 
+          {activeTab === 'messages' && (
+            <MessagesView
+              lang={lang}
+              user={user}
+              myProfile={myPublicProfile}
+              familyId={activeFamilyId}
+              familyName={familyName}
+              members={members}
+              memberProfiles={memberProfiles}
+              isAdmin={isAdmin}
+              initialRecipientUid={chatPeerUid}
+              onClearInitialRecipient={() => setChatPeerUid(null)}
+            />
+          )}
+
           {activeTab === 'history' && (
             <HistoryView
               lang={lang}
+              familyId={activeFamilyId}
               currentUid={user.uid}
               members={members}
               selectedMemberUid={historyMemberUid || user.uid}
               onSelectMemberUid={setHistoryMemberUid}
-              historyPoints={historyPoints}
               mapStyle={mapStyle}
               onCleanupOldHistory={() =>
                 activeFamilyId ? cleanupOldOwnHistory(activeFamilyId, user.uid) : Promise.resolve(0)
@@ -1147,6 +1176,12 @@ function FamilyTrackApp() {
               gpsAvailable={geo.gpsAvailable}
               isOnline={isOnline}
               lastUploadMs={geo.lastUploadMs}
+              shareHistory={myMember?.shareHistory !== false}
+              onToggleShareHistory={
+                activeFamilyId
+                  ? (enabled) => updateMemberHistoryPermission(activeFamilyId, user.uid, enabled)
+                  : undefined
+              }
               onSignOut={handleSignOut}
             />
           )}

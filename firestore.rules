@@ -366,13 +366,14 @@ service cloud.firestore {
       match /members/{uid} {
         function validMember(d) {
           return d.keys().hasAll(['uid', 'familyId', 'displayName', 'photoURL', 'phone', 'role', 'sharingStatus', 'joinedViaInviteId', 'joinedAt', 'updatedAt'])
-            && d.keys().hasOnly(['uid', 'familyId', 'displayName', 'photoURL', 'phone', 'role', 'sharingStatus', 'joinedViaInviteId', 'joinedAt', 'updatedAt'])
+            && d.keys().hasOnly(['uid', 'familyId', 'displayName', 'photoURL', 'phone', 'role', 'sharingStatus', 'shareHistory', 'joinedViaInviteId', 'joinedAt', 'updatedAt'])
             && d.uid == uid && d.familyId == fid
             && d.displayName is string && d.displayName.size() >= 1 && d.displayName.size() <= 100
             && d.photoURL is string && d.photoURL.size() <= 500 && (d.photoURL == '' || d.photoURL.matches('^https://.*'))
             && d.phone is string && d.phone.size() <= 32
             && d.role in ['admin', 'member']
             && d.sharingStatus in ['active', 'paused', 'stopped']
+            && (!('shareHistory' in d) || d.shareHistory is bool)
             && d.joinedViaInviteId is string && d.joinedViaInviteId.size() <= 128
             && d.updatedAt == request.time;
         }
@@ -402,7 +403,7 @@ service cloud.firestore {
           );
         allow update: if validId(fid) && validId(uid) && isMember(fid) && validMember(request.resource.data)
           && (
-            (uid == request.auth.uid && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['displayName', 'photoURL', 'phone', 'sharingStatus', 'updatedAt']))
+            (uid == request.auth.uid && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['displayName', 'photoURL', 'phone', 'sharingStatus', 'shareHistory', 'updatedAt']))
             || (isAdmin(fid) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['role', 'updatedAt']))
           );
         allow delete: if validId(fid) && validId(uid) && isMember(fid) && (uid == request.auth.uid || isAdmin(fid));
@@ -422,7 +423,11 @@ service cloud.firestore {
       }
 
       match /locationHistory/{pid} {
-        allow read: if isMember(fid);
+        allow read: if isMember(fid) && (
+          resource.data.userId == request.auth.uid
+          || !('shareHistory' in get(/databases/$(database)/documents/families/$(fid)/members/$(resource.data.userId)).data)
+          || get(/databases/$(database)/documents/families/$(fid)/members/$(resource.data.userId)).data.shareHistory == true
+        );
         allow create: if validId(fid) && validId(pid) && isMember(fid)
           && request.resource.data.keys().hasAll(['id', 'userId', 'familyId', 'latitude', 'longitude', 'accuracy', 'recordedAt'])
           && request.resource.data.keys().hasOnly(['id', 'userId', 'familyId', 'latitude', 'longitude', 'accuracy', 'recordedAt'])
@@ -431,6 +436,45 @@ service cloud.firestore {
           && request.resource.data.recordedAt == request.time;
         allow update: if false;
         allow delete: if validId(fid) && validId(pid) && isMember(fid) && (resource.data.userId == request.auth.uid || isAdmin(fid));
+      }
+
+      match /messages/{mid} {
+        allow read: if isMember(fid);
+        allow create: if validId(fid) && validId(mid) && isMember(fid)
+          && request.resource.data.keys().hasAll(['id', 'familyId', 'senderId', 'senderName', 'senderPhotoURL', 'text', 'createdAt'])
+          && request.resource.data.keys().hasOnly(['id', 'familyId', 'senderId', 'senderName', 'senderPhotoURL', 'text', 'createdAt'])
+          && request.resource.data.id == mid
+          && request.resource.data.familyId == fid
+          && request.resource.data.senderId == request.auth.uid
+          && request.resource.data.senderName is string && request.resource.data.senderName.size() >= 1 && request.resource.data.senderName.size() <= 100
+          && request.resource.data.senderPhotoURL is string && request.resource.data.senderPhotoURL.size() <= 500 && (request.resource.data.senderPhotoURL == '' || request.resource.data.senderPhotoURL.matches('^https://.*'))
+          && request.resource.data.text is string && request.resource.data.text.size() >= 1 && request.resource.data.text.size() <= 1000
+          && request.resource.data.createdAt == request.time;
+        allow update: if false;
+        allow delete: if validId(fid) && validId(mid) && isMember(fid) && (resource.data.senderId == request.auth.uid || isAdmin(fid));
+      }
+
+      match /directThreads/{threadId}/messages/{mid} {
+        function inThread() {
+          return threadId.split('__').size() == 2
+            && (threadId.split('__')[0] == request.auth.uid || threadId.split('__')[1] == request.auth.uid);
+        }
+        allow read: if isMember(fid) && inThread();
+        allow create: if validId(fid) && validId(mid) && isMember(fid) && inThread()
+          && request.resource.data.keys().hasAll(['id', 'familyId', 'threadId', 'senderId', 'senderName', 'senderPhotoURL', 'recipientUid', 'text', 'createdAt'])
+          && request.resource.data.keys().hasOnly(['id', 'familyId', 'threadId', 'senderId', 'senderName', 'senderPhotoURL', 'recipientUid', 'text', 'createdAt'])
+          && request.resource.data.id == mid
+          && request.resource.data.familyId == fid
+          && request.resource.data.threadId == threadId
+          && request.resource.data.senderId == request.auth.uid
+          && request.resource.data.recipientUid != request.auth.uid
+          && request.resource.data.recipientUid in threadId.split('__')
+          && request.resource.data.senderName is string && request.resource.data.senderName.size() >= 1 && request.resource.data.senderName.size() <= 100
+          && request.resource.data.senderPhotoURL is string && request.resource.data.senderPhotoURL.size() <= 500 && (request.resource.data.senderPhotoURL == '' || request.resource.data.senderPhotoURL.matches('^https://.*'))
+          && request.resource.data.text is string && request.resource.data.text.size() >= 1 && request.resource.data.text.size() <= 1000
+          && request.resource.data.createdAt == request.time;
+        allow update: if false;
+        allow delete: if validId(fid) && validId(mid) && isMember(fid) && inThread() && resource.data.senderId == request.auth.uid;
       }
 
       match /sosAlerts/{aid} {

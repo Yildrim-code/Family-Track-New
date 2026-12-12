@@ -44,6 +44,8 @@ interface SettingsViewProps {
   gpsAvailable: boolean;
   isOnline: boolean;
   lastUploadMs: number | null;
+  shareHistory?: boolean;
+  onToggleShareHistory?: (enabled: boolean) => Promise<void>;
   onSignOut: () => void;
 }
 
@@ -62,12 +64,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   gpsAvailable,
   isOnline,
   lastUploadMs,
+  shareHistory = true,
+  onToggleShareHistory,
   onSignOut,
 }) => {
   const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
   const [phoneDraft, setPhoneDraft] = useState(phone);
   const [savingPhone, setSavingPhone] = useState(false);
   const [phoneStatus, setPhoneStatus] = useState<string | null>(null);
+  const [savingHistoryPref, setSavingHistoryPref] = useState(false);
+  const [historyPrefMsg, setHistoryPrefMsg] = useState<string | null>(null);
   const [showIosGuide, setShowIosGuide] = useState(false);
 
   const [usernameDraft, setUsernameDraft] = useState(profile?.username || '');
@@ -488,6 +494,49 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             {t(lang, 'whoSeesBody')}
           </p>
         </div>
+
+        {onToggleShareHistory && (
+          <div className="mt-5 pt-4 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-4">
+            <div className="min-w-0">
+              <p className="text-sm font-semibold text-slate-900 dark:text-white">
+                {t(lang, 'shareHistorySettingTitle')}
+              </p>
+              <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                {t(lang, 'shareHistorySettingDesc')}
+              </p>
+              {historyPrefMsg && (
+                <p className="mt-1 text-xs font-medium text-blue-600 dark:text-blue-400">
+                  {historyPrefMsg}
+                </p>
+              )}
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={shareHistory}
+              disabled={savingHistoryPref}
+              onClick={async () => {
+                setSavingHistoryPref(true);
+                setHistoryPrefMsg(null);
+                try {
+                  await onToggleShareHistory(!shareHistory);
+                  setHistoryPrefMsg(t(lang, 'shareHistorySaved'));
+                } finally {
+                  setSavingHistoryPref(false);
+                }
+              }}
+              className={`relative shrink-0 inline-flex h-7 w-12 items-center rounded-full transition-colors disabled:opacity-60 ${
+                shareHistory ? 'bg-blue-600' : 'bg-slate-300 dark:bg-slate-700'
+              }`}
+            >
+              <span
+                className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform ${
+                  shareHistory ? 'translate-x-6' : 'translate-x-1'
+                }`}
+              />
+            </button>
+          </div>
+        )}
       </div>
 
       {/* PWA Install Card */}

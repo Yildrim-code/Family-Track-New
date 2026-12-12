@@ -5,6 +5,7 @@ export type ThemeMode = 'light' | 'dark';
 export type MapStyle = 'light' | 'dark';
 export type TabId =
   | 'map'
+  | 'messages'
   | 'people'
   | 'family'
   | 'notifications'
@@ -70,6 +71,7 @@ export interface FamilyMember {
   phone: string;
   role: MemberRole;
   sharingStatus: SharingStatus;
+  shareHistory?: boolean;
   joinedViaInviteId: string;
   joinedAt?: Timestamp | null;
   updatedAt?: Timestamp | null;
@@ -199,5 +201,17 @@ export interface UserNotification {
   title: string;
   body: string;
   read: boolean;
+  createdAt?: Timestamp | null;
+}
+
+export interface FamilyMessage {
+  id: string;
+  familyId: string;
+  threadId?: string;
+  senderId: string;
+  senderName: string;
+  senderPhotoURL: string;
+  recipientUid?: string;
+  text: string;
   createdAt?: Timestamp | null;
 }

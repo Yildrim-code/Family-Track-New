@@ -152,6 +152,9 @@
           "type": "string",
           "enum": ["active", "paused", "stopped"]
         },
+        "shareHistory": {
+          "type": "boolean"
+        },
         "joinedViaInviteId": {
           "type": "string",
           "maxLength": 128
@@ -795,6 +798,23 @@
         "read",
         "createdAt"
       ]
+    },
+    "FamilyMessage": {
+      "title": "Family or Direct Message",
+      "description": "Real-time text message inside a family group chat or isolated 1-to-1 thread.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "familyId": { "type": "string", "maxLength": 128 },
+        "threadId": { "type": "string", "maxLength": 260 },
+        "senderId": { "type": "string", "maxLength": 128 },
+        "senderName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "senderPhotoURL": { "type": "string", "maxLength": 500 },
+        "recipientUid": { "type": "string", "maxLength": 128 },
+        "text": { "type": "string", "minLength": 1, "maxLength": 1000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "familyId", "senderId", "senderName", "senderPhotoURL", "text", "createdAt"]
     }
   },
   "firestore": {
@@ -861,6 +881,14 @@
     "/families/{familyId}/notifications/{notifId}": {
       "schema": { "$ref": "#/entities/FamilyNotification" },
       "description": "Append-only family event feed for live in-app notifications."
+    },
+    "/families/{familyId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/FamilyMessage" },
+      "description": "Family-wide real-time text messages visible strictly to accepted family members."
+    },
+    "/families/{familyId}/directThreads/{threadId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/FamilyMessage" },
+      "description": "Strictly isolated 1-to-1 direct messages between two accepted family members (threadId = sorted uidA__uidB)."
     }
   }
 }

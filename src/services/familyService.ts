@@ -467,6 +467,21 @@ export async function leaveFamilyGroup(familyId: string, user: User): Promise<vo
   }
 }
 
+export async function updateMemberHistoryPermission(
+  familyId: string,
+  userId: string,
+  shareHistory: boolean
+): Promise<void> {
+  try {
+    await updateDoc(doc(db, 'families', familyId, 'members', userId), {
+      shareHistory,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `families/${familyId}/members/${userId}`);
+  }
+}
+
 export async function setSharingStatus(
   familyId: string,
   user: User,

@@ -67,6 +67,43 @@
   border: none;
 }
 
+/* Smooth gliding updates when members move on the live map */
+@media (prefers-reduced-motion: no-preference) {
+  .ft-live-map .leaflet-marker-icon {
+    transition: transform 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+}
+
+@keyframes ft-pulse-ring {
+  0% {
+    transform: translate(-50%, -50%) scale(0.8);
+    opacity: 0.7;
+  }
+  100% {
+    transform: translate(-50%, -50%) scale(1.85);
+    opacity: 0;
+  }
+}
+
+.ft-me-pulse {
+  position: absolute;
+  top: 21px;
+  left: 50%;
+  width: 42px;
+  height: 42px;
+  border-radius: 9999px;
+  background: rgba(37, 99, 235, 0.35);
+  animation: ft-pulse-ring 2.2s ease-out infinite;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ft-me-pulse {
+    animation: none;
+    display: none;
+  }
+}
+
 /* Custom safe-area padding for mobile bottom navigation */
 .pb-safe {
   padding-bottom: env(safe-area-inset-bottom, 0px);
