@@ -130,6 +130,7 @@ export function usePublicShareGps({
         if (targets.length > 0) {
           await updateActiveSharesLocation({
             tokens: targets,
+            ownerUid: user.uid,
             coords: {
               latitude: sample.latitude,
               longitude: sample.longitude,
