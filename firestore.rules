@@ -54,10 +54,16 @@ service cloud.firestore {
       allow delete: if verified() && request.auth.uid == uid && validId(token);
     }
 
+    // Google sign-in is an identity-verified provider even when Firebase's
+    // email_verified claim is absent on a newly created account. Keep
+    // email/password accounts subject to the normal email verification check.
     function verified() {
       return request.auth != null
-        && request.auth.token.email_verified == true
-        && request.auth.token.email is string;
+        && request.auth.token.email is string
+        && (
+          request.auth.token.email_verified == true
+          || request.auth.token.firebase.sign_in_provider == 'google.com'
+        );
     }
 
     function validId(id) {
