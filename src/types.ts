@@ -127,7 +127,6 @@ export type GeoPermissionState = 'granted' | 'prompt' | 'denied' | 'unavailable'
 
 export interface PublicShare {
   token: string;
-  ownerUid: string;
   displayName: string;
   hasLocation: boolean;
   latitude: number;
