@@ -39,6 +39,7 @@ interface ShareLinksViewProps {
   onToggleShareEnabled: (token: string, enabled: boolean) => Promise<void>;
   onDisableAllActive: () => Promise<void>;
   onDeleteShare: (token: string) => Promise<void>;
+  onPublishMessage: (message: string) => Promise<void>;
 }
 
 export const ShareLinksView: React.FC<ShareLinksViewProps> = ({
@@ -55,6 +56,7 @@ export const ShareLinksView: React.FC<ShareLinksViewProps> = ({
   onToggleShareEnabled,
   onDisableAllActive,
   onDeleteShare,
+  onPublishMessage,
 }) => {
   const [expiryHours, setExpiryHours] = useState<string>('24');
   const [busy, setBusy] = useState(false);
@@ -63,6 +65,8 @@ export const ShareLinksView: React.FC<ShareLinksViewProps> = ({
   const [deleteTarget, setDeleteTarget] = useState<PublicShare | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [message, setMessage] = useState('');
+  const [messageBusy, setMessageBusy] = useState(false);
 
   const activeShares = shares.filter((s) => {
     const expMs = timestampToMillis(s.expiresAt);
@@ -217,6 +221,14 @@ export const ShareLinksView: React.FC<ShareLinksViewProps> = ({
             </button>
           </div>
         )}
+      </div>
+
+      <div className="rounded-2xl bg-white dark:bg-[#131D31] border border-slate-200 dark:border-slate-800 p-5 sm:p-6">
+        <h3 className="text-base font-semibold text-slate-900 dark:text-white">Live message</h3>
+        <p className="mt-1 text-xs sm:text-sm text-slate-600 dark:text-slate-300">Send a message to everyone who opens any active sharing link. Their pages update automatically.</p>
+        <textarea value={message} onChange={(e) => setMessage(e.target.value)} maxLength={500} rows={3} placeholder="Write a message for your family…" className="mt-3 w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 p-3 text-sm text-slate-900 dark:text-white" />
+        <div className="mt-2 flex items-center justify-between gap-3"><span className="text-xs text-slate-500">{message.length}/500 characters</span><button type="button" disabled={messageBusy || activeShares.length === 0} onClick={async () => {setMessageBusy(true);setError(null);try{await onPublishMessage(message);setFeedback('Message sent to all active sharing links.');}catch(err){setError(parseFriendlyError(err,lang));}finally{setMessageBusy(false);}}} className="rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50">{messageBusy ? 'Sending…' : 'Publish message'}</button></div>
+        {activeShares.length === 0 && <p className="mt-2 text-xs text-amber-700">Create an active sharing link before publishing a message.</p>}
       </div>
 
       {/* Create New Sharing Link */}
