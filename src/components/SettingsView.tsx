@@ -1,0 +1,310 @@
+import React, { useState } from 'react';
+import {
+  Download,
+  Globe,
+  LogOut,
+  Moon,
+  Phone,
+  ShieldCheck,
+  Sun,
+} from 'lucide-react';
+import type { User } from 'firebase/auth';
+import { Avatar } from './Avatar';
+import { usePWAInstall } from '../hooks/usePWAInstall';
+import { formatExactTime, parseFriendlyError } from '../lib/helpers';
+import { t } from '../lib/i18n';
+import type { GeoPermissionState, Language, ThemeMode } from '../types';
+
+interface SettingsViewProps {
+  user: User;
+  lang: Language;
+  onChangeLang: (lang: Language) => void;
+  theme: ThemeMode;
+  onChangeTheme: (theme: ThemeMode) => void;
+  phone: string;
+  onSavePhone: (phone: string) => Promise<void>;
+  permission: GeoPermissionState;
+  gpsAvailable: boolean;
+  isOnline: boolean;
+  lastUploadMs: number | null;
+  onSignOut: () => void;
+}
+
+export const SettingsView: React.FC<SettingsViewProps> = ({
+  user,
+  lang,
+  onChangeLang,
+  theme,
+  onChangeTheme,
+  phone,
+  onSavePhone,
+  permission,
+  gpsAvailable,
+  isOnline,
+  lastUploadMs,
+  onSignOut,
+}) => {
+  const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
+  const [phoneDraft, setPhoneDraft] = useState(phone);
+  const [savingPhone, setSavingPhone] = useState(false);
+  const [phoneStatus, setPhoneStatus] = useState<string | null>(null);
+  const [showIosGuide, setShowIosGuide] = useState(false);
+
+  const permissionLabel = () => {
+    if (permission === 'granted') return t(lang, 'permGranted');
+    if (permission === 'denied') return t(lang, 'permDenied');
+    if (permission === 'prompt') return t(lang, 'permPrompt');
+    if (permission === 'unavailable') return t(lang, 'permUnavailable');
+    return t(lang, 'permUnknown');
+  };
+
+  const handleSavePhone = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSavingPhone(true);
+    setPhoneStatus(null);
+    try {
+      await onSavePhone(phoneDraft);
+      setPhoneStatus(t(lang, 'saved'));
+    } catch (err) {
+      setPhoneStatus(parseFriendlyError(err, lang));
+    } finally {
+      setSavingPhone(false);
+    }
+  };
+
+  return (
+    <div className="space-y-5 max-w-3xl">
+      {/* Account */}
+      <div className="rounded-2xl bg-white dark:bg-[#131D31] border border-slate-200 dark:border-slate-800 p-5">
+        <h2 className="text-sm font-semibold text-slate-900 dark:text-white mb-4">
+          {t(lang, 'accountSection')}
+        </h2>
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+          <div className="flex items-center gap-3 min-w-0">
+            <Avatar name={user.displayName || 'User'} photoURL={user.photoURL || ''} size="lg" />
+            <div className="min-w-0">
+              <p className="text-base font-semibold text-slate-900 dark:text-white truncate">
+                {user.displayName}
+              </p>
+              <p className="text-sm text-slate-500 dark:text-slate-400 truncate">{user.email}</p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onSignOut}
+            className="min-h-[42px] inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 dark:border-slate-700 px-4 py-2 text-sm font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap"
+          >
+            <LogOut className="h-4 w-4" />
+            {t(lang, 'signOut')}
+          </button>
+        </div>
+      </div>
+
+      {/* Language & Appearance */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div className="rounded-2xl bg-white dark:bg-[#131D31] border border-slate-200 dark:border-slate-800 p-5">
+          <div className="flex items-center gap-2 mb-3">
+            <Globe className="h-4 w-4 text-blue-600 dark:text-blue-400" />
+            <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
+              {t(lang, 'languageSection')}
+            </h3>
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={() => onChangeLang('en')}
+              className={`min-h-[42px] rounded-xl text-sm font-medium border transition-colors ${
+                lang === 'en'
+                  ? 'border-blue-600 bg-blue-600 text-white'
+                  : 'border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200'
+              }`}
+            >
+              {t(lang, 'englishLabel')}
+            </button>
+            <button
+              type="button"
+              onClick={() => onChangeLang('bn')}
+              className={`min-h-[42px] rounded-xl text-sm font-medium border transition-colors ${
+                lang === 'bn'
+                  ? 'border-blue-600 bg-blue-600 text-white'
+                  : 'border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200'
+              }`}
+            >
+              {t(lang, 'bengaliLabel')}
+            </button>
+          </div>
+        </div>
+
+        <div className="rounded-2xl bg-white dark:bg-[#131D31] border border-slate-200 dark:border-slate-800 p-5">
+          <h3 className="text-sm font-semibold text-slate-900 dark:text-white mb-3">
+            {t(lang, 'appearanceSection')}
+          </h3>
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={() => onChangeTheme('light')}
+              className={`min-h-[42px] inline-flex items-center justify-center gap-1.5 rounded-xl text-sm font-medium border transition-colors ${
+                theme === 'light'
+                  ? 'border-blue-600 bg-blue-600 text-white'
+                  : 'border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200'
+              }`}
+            >
+              <Sun className="h-4 w-4" />
+              {t(lang, 'lightTheme')}
+            </button>
+            <button
+              type="button"
+              onClick={() => onChangeTheme('dark')}
+              className={`min-h-[42px] inline-flex items-center justify-center gap-1.5 rounded-xl text-sm font-medium border transition-colors ${
+                theme === 'dark'
+                  ? 'border-blue-600 bg-blue-600 text-white'
+                  : 'border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200'
+              }`}
+            >
+              <Moon className="h-4 w-4" />
+              {t(lang, 'darkTheme')}
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* Emergency Phone */}
+      <form
+        onSubmit={handleSavePhone}
+        className="rounded-2xl bg-white dark:bg-[#131D31] border border-slate-200 dark:border-slate-800 p-5"
+      >
+        <div className="flex items-center gap-2">
+          <Phone className="h-4 w-4 text-blue-600 dark:text-blue-400" />
+          <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
+            {t(lang, 'phoneSection')}
+          </h3>
+        </div>
+        <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">{t(lang, 'phoneHelp')}</p>
+        <div className="mt-3 flex flex-col sm:flex-row gap-2">
+          <input
+            type="tel"
+            maxLength={32}
+            value={phoneDraft}
+            onChange={(e) => setPhoneDraft(e.target.value)}
+            placeholder={t(lang, 'phonePlaceholder')}
+            className="flex-1 min-h-[44px] rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 px-3.5 py-2 text-sm text-slate-900 dark:text-white tabular-nums"
+          />
+          <button
+            type="submit"
+            disabled={savingPhone}
+            className="min-h-[44px] rounded-xl bg-[#0F1F3D] dark:bg-blue-600 hover:bg-[#16294F] dark:hover:bg-blue-700 px-5 py-2 text-sm font-semibold text-white disabled:opacity-60 whitespace-nowrap"
+          >
+            {savingPhone ? t(lang, 'saving') : t(lang, 'save')}
+          </button>
+        </div>
+        {phoneStatus && (
+          <p className="mt-2 text-xs font-medium text-blue-600 dark:text-blue-400">{phoneStatus}</p>
+        )}
+      </form>
+
+      {/* Honest Device & Privacy Status */}
+      <div className="rounded-2xl bg-white dark:bg-[#131D31] border border-slate-200 dark:border-slate-800 p-5">
+        <div className="flex items-center gap-2 mb-4">
+          <ShieldCheck className="h-4 w-4 text-blue-600 dark:text-blue-400" />
+          <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
+            {t(lang, 'privacyStatusSection')}
+          </h3>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
+          <div className="border-b sm:border-b-0 border-slate-100 dark:border-slate-800 pb-3 sm:pb-0">
+            <p className="text-xs text-slate-500 dark:text-slate-400">{t(lang, 'permStatus')}</p>
+            <p className="mt-0.5 font-medium text-slate-900 dark:text-white">{permissionLabel()}</p>
+          </div>
+          <div className="border-b sm:border-b-0 border-slate-100 dark:border-slate-800 pb-3 sm:pb-0">
+            <p className="text-xs text-slate-500 dark:text-slate-400">{t(lang, 'gpsAvail')}</p>
+            <p className="mt-0.5 font-medium text-slate-900 dark:text-white">
+              {gpsAvailable ? t(lang, 'permGranted') : t(lang, 'permUnavailable')}
+            </p>
+          </div>
+          <div>
+            <p className="text-xs text-slate-500 dark:text-slate-400">{t(lang, 'internetStatus')}</p>
+            <p className="mt-0.5 font-medium text-slate-900 dark:text-white">
+              {isOnline ? t(lang, 'online') : t(lang, 'offline')}
+            </p>
+          </div>
+          <div>
+            <p className="text-xs text-slate-500 dark:text-slate-400">{t(lang, 'lastUpdated')}</p>
+            <p className="mt-0.5 font-medium text-slate-900 dark:text-white tabular-nums">
+              {lastUploadMs
+                ? formatExactTime(
+                    { toMillis: () => lastUploadMs } as unknown as Parameters<typeof formatExactTime>[0],
+                    lang
+                  )
+                : '—'}
+            </p>
+          </div>
+        </div>
+
+        <div className="mt-5 pt-4 border-t border-slate-100 dark:border-slate-800">
+          <h4 className="text-sm font-semibold text-slate-900 dark:text-white">
+            {t(lang, 'whoSeesTitle')}
+          </h4>
+          <p className="mt-1 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+            {t(lang, 'whoSeesBody')}
+          </p>
+        </div>
+      </div>
+
+      {/* PWA Install Card */}
+      <div className="rounded-2xl bg-white dark:bg-[#131D31] border border-slate-200 dark:border-slate-800 p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div>
+          <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
+            {t(lang, 'installAppTitle')}
+          </h3>
+          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+            {isInstalled ? t(lang, 'alreadyInstalled') : t(lang, 'installAppDesc')}
+          </p>
+        </div>
+        {!isInstalled && (isInstallable || isIOS) && (
+          <button
+            type="button"
+            onClick={() => (isInstallable ? install() : setShowIosGuide(true))}
+            className="min-h-[42px] inline-flex items-center justify-center gap-2 rounded-xl bg-blue-600 hover:bg-blue-700 px-4 py-2 text-sm font-semibold text-white whitespace-nowrap shrink-0"
+          >
+            <Download className="h-4 w-4" />
+            {isIOS ? t(lang, 'installIosBtn') : t(lang, 'installAppBtn')}
+          </button>
+        )}
+      </div>
+
+      {/* Free Plan Limits */}
+      <div className="rounded-2xl bg-slate-100/80 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 p-5">
+        <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
+          {t(lang, 'freeTierLimitsTitle')}
+        </h3>
+        <p className="mt-1.5 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
+          {t(lang, 'freeTierLimitsBody')}
+        </p>
+        <p className="mt-2 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
+          {t(lang, 'foregroundWarning')}
+        </p>
+      </div>
+
+      {showIosGuide && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4">
+          <div className="w-full max-w-sm rounded-2xl bg-white dark:bg-[#131D31] border border-slate-200 dark:border-slate-800 p-6 shadow-xl">
+            <h2 className="text-lg font-semibold text-slate-900 dark:text-white">
+              {t(lang, 'iosGuideTitle')}
+            </h2>
+            <ol className="mt-3 space-y-2 text-sm text-slate-600 dark:text-slate-300 list-decimal list-inside">
+              <li>{t(lang, 'iosGuideStep1')}</li>
+              <li>{t(lang, 'iosGuideStep2')}</li>
+            </ol>
+            <button
+              type="button"
+              onClick={() => setShowIosGuide(false)}
+              className="mt-5 min-h-[44px] w-full rounded-xl bg-[#0F1F3D] dark:bg-blue-600 py-2.5 text-sm font-medium text-white"
+            >
+              {t(lang, 'close')}
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

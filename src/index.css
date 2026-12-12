@@ -1,0 +1,76 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+@import "leaflet/dist/leaflet.css";
+
+@theme {
+  --font-sans: "Plus Jakarta Sans", "Noto Sans Bengali", system-ui, -apple-system, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+  --color-navy-950: #0B1220;
+  --color-navy-900: #0F1F3D;
+  --color-navy-800: #16294F;
+  --color-navy-700: #1F3869;
+  --color-brand-blue: #2563EB;
+  --color-brand-blue-hover: #1D4ED8;
+}
+
+@layer base {
+  html, body {
+    font-family: var(--font-sans);
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* Ensure Leaflet map layers sit cleanly below app modals and sheets */
+.leaflet-container {
+  font-family: var(--font-sans);
+  z-index: 1;
+}
+
+.leaflet-pane,
+.leaflet-top,
+.leaflet-bottom {
+  z-index: 10;
+}
+
+.leaflet-control-attribution {
+  font-size: 10px !important;
+  background: rgba(255, 255, 255, 0.85) !important;
+  color: #334155 !important;
+  padding: 2px 6px !important;
+  border-radius: 6px 0 0 0;
+}
+
+.dark .leaflet-control-attribution {
+  background: rgba(15, 23, 42, 0.82) !important;
+  color: #CBD5E1 !important;
+}
+
+.dark .leaflet-control-attribution a {
+  color: #93C5FD !important;
+}
+
+/* Dark map styling applied cleanly to standard OpenStreetMap tiles */
+.ft-map-dark .leaflet-tile-pane {
+  filter: invert(100%) hue-rotate(180deg) brightness(92%) contrast(88%) saturate(85%);
+}
+
+.ft-map-dark .leaflet-container {
+  background: #0F172A;
+}
+
+.ft-custom-marker {
+  background: transparent;
+  border: none;
+}
+
+/* Custom safe-area padding for mobile bottom navigation */
+.pb-safe {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+.pt-safe {
+  padding-top: env(safe-area-inset-top, 0px);
+}

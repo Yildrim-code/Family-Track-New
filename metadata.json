@@ -1,0 +1,6 @@
+{
+  "name": "FamilyTrack",
+  "description": "Private, real-time family GPS location sharing with Google Sign-In, expiring invitations, 24-hour history, SOS alerts, and English/Bengali support.",
+  "requestFramePermissions": ["geolocation"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
