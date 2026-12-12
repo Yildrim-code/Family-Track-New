@@ -3,7 +3,7 @@ import type { Timestamp } from 'firebase/firestore';
 export type Language = 'en' | 'bn';
 export type ThemeMode = 'light' | 'dark';
 export type MapStyle = 'light' | 'dark';
-export type TabId = 'map' | 'family' | 'history' | 'sos' | 'settings';
+export type TabId = 'map' | 'shares' | 'family' | 'history' | 'sos' | 'settings';
 export type MemberRole = 'admin' | 'member';
 export type SharingStatus = 'active' | 'paused' | 'stopped';
 export type InvitationStatus = 'pending' | 'accepted' | 'rejected' | 'revoked';
@@ -124,3 +124,17 @@ export interface FamilyNotification {
 }
 
 export type GeoPermissionState = 'granted' | 'prompt' | 'denied' | 'unavailable' | 'unknown';
+
+export interface PublicShare {
+  token: string;
+  ownerUid: string;
+  displayName: string;
+  hasLocation: boolean;
+  latitude: number;
+  longitude: number;
+  accuracy: number;
+  sharingEnabled: boolean;
+  createdAt?: Timestamp | null;
+  updatedAt?: Timestamp | null;
+  expiresAt?: Timestamp | null;
+}

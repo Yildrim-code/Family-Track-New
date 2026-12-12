@@ -7,6 +7,75 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    // Public bearer-token location sharing links (no login required to read ONE active exact token)
+    match /publicShares/{token} {
+      function validShare(d) {
+        return d.keys().hasAll([
+            'token', 'ownerUid', 'displayName', 'hasLocation',
+            'latitude', 'longitude', 'accuracy', 'sharingEnabled',
+            'createdAt', 'updatedAt', 'expiresAt'
+          ])
+          && d.keys().hasOnly([
+            'token', 'ownerUid', 'displayName', 'hasLocation',
+            'latitude', 'longitude', 'accuracy', 'sharingEnabled',
+            'createdAt', 'updatedAt', 'expiresAt'
+          ])
+          && d.token == token
+          && token.size() >= 32 && validId(token)
+          && validId(d.ownerUid)
+          && d.displayName is string && d.displayName.size() >= 1 && d.displayName.size() <= 100
+          && d.hasLocation is bool
+          && validCoords(d)
+          && d.sharingEnabled is bool
+          && d.createdAt is timestamp
+          && d.updatedAt == request.time
+          && (d.expiresAt == null || d.expiresAt is timestamp);
+      }
+
+      // Unauthenticated visitors can GET only ONE enabled, unexpired share when they possess the exact token.
+      // Disabled or expired links return PERMISSION_DENIED immediately (owner can still read their own).
+      allow get: if validId(token) && token.size() >= 32 && (
+        (verified() && resource.data.ownerUid == request.auth.uid)
+        || (
+          resource.data.sharingEnabled == true
+          && (resource.data.expiresAt == null || resource.data.expiresAt > request.time)
+        )
+      );
+
+      // Visitors can never list or query publicShares. Only the authenticated owner can list their own links.
+      allow list: if verified() && resource.data.ownerUid == request.auth.uid;
+
+      allow create: if validId(token) && token.size() >= 32 && verified()
+        && validShare(request.resource.data)
+        && request.resource.data.ownerUid == request.auth.uid
+        && request.resource.data.createdAt == request.time
+        && (
+          request.resource.data.expiresAt == null
+          || (
+            request.resource.data.expiresAt > request.time
+            && request.resource.data.expiresAt <= request.time + duration.value(365, 'd')
+          )
+        );
+
+      allow update: if validId(token) && token.size() >= 32 && verified()
+        && validShare(request.resource.data)
+        && resource.data.ownerUid == request.auth.uid
+        && request.resource.data.ownerUid == resource.data.ownerUid
+        && request.resource.data.token == resource.data.token
+        && request.resource.data.createdAt == resource.data.createdAt
+        && (
+          request.resource.data.expiresAt == null
+          || request.resource.data.expiresAt <= request.time + duration.value(365, 'd')
+        )
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'displayName', 'hasLocation', 'latitude', 'longitude', 'accuracy',
+          'sharingEnabled', 'expiresAt', 'updatedAt'
+        ]);
+
+      allow delete: if validId(token) && token.size() >= 32 && verified()
+        && resource.data.ownerUid == request.auth.uid;
+    }
+
     function verified() {
       return request.auth != null
         && request.auth.token.email_verified == true

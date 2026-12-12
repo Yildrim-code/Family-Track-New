@@ -6,7 +6,7 @@ export const translations = {
     tagline: 'Private real-time family location sharing',
     signInTitle: 'Keep your family close, privately',
     signInSubtitle:
-      'Sign in with your Google account to create a private family group, share live GPS only with permission, view 24-hour history, and send instant SOS alerts.',
+      'Sign in with your Google account to share your live GPS using secure private links. People who open your link do not need a Google account or registration.',
     continueWithGoogle: 'Continue with Google',
     signingIn: 'Signing in...',
     signOut: 'Sign Out',
@@ -15,6 +15,7 @@ export const translations = {
 
     // Nav
     navMap: 'Map',
+    navShares: 'Share Links',
     navFamily: 'Family',
     navHistory: 'History',
     navSos: 'SOS',
@@ -205,14 +206,56 @@ export const translations = {
     alreadyInstalled: 'Installed as an app on this device.',
     freeTierLimitsTitle: 'Free Plan Quotas & Limitations',
     freeTierLimitsBody:
-      'Firebase Spark free tier includes generous daily read/write limits for small families. OpenStreetMap tiles are free with attribution and should not be scraped heavily. No background GPS tracking or closed-app push notifications are promised.',
+      'Firebase Spark free tier includes generous daily read/write limits for personal sharing. OpenStreetMap tiles are free with attribution and should not be scraped heavily. No background GPS tracking or closed-app push notifications are promised.',
+
+    // Public Sharing Links
+    shareLinksTitle: 'Live Location Sharing Links',
+    shareActiveCountLabel: 'active link(s)',
+    shareNoneActiveLabel: 'No active links',
+    refreshLocationBtn: 'Refresh Location',
+    disableSharingBtn: 'Disable Sharing',
+    createShareCardTitle: 'Create Sharing Link',
+    createShareCardDesc:
+      'Generate a cryptographically random link. Anyone who receives this link can view your live location on OpenStreetMap without signing in.',
+    createShareBtn: 'Create Sharing Link',
+    shareReadyLabel: 'Your private sharing link is ready',
+    shareCreatedSuccess: 'Sharing link created.',
+    shareDisabledSuccess: 'Active sharing links disabled.',
+    shareNativeText: 'View my live location on FamilyTrack:',
+    bearerWarning:
+      'Privacy notice: Anyone who has this link can view your live location (name, coordinates, accuracy, and update time). Do not post it publicly. Your email, UID, phone, history, and SOS records are never shared.',
+    yourShareLinksTitle: 'Your Sharing Links',
+    noShareLinksYet: 'No sharing links created yet. Click "Create Sharing Link" above to start.',
+    shareStatusActive: 'Active',
+    shareStatusDisabled: 'Disabled',
+    previewLinkBtn: 'Open',
+    disableLinkBtn: 'Disable',
+    enableLinkBtn: 'Re-enable',
+    deleteBtn: 'Delete',
+    deleteShareTitle: 'Delete sharing link permanently?',
+    deleteShareBody: 'Anyone opening this link will immediately see that it is unavailable.',
+    expiry1Hour: '1 hour',
+    expiry24Hours: '24 hours',
+    expiry7Days: '7 days',
+    expiry30Days: '30 days',
+    expiryNever: 'No expiry',
+    viewerLoading: 'Loading shared location...',
+    viewerUnavailableTitle: 'Link Unavailable',
+    viewerUnavailableBody:
+      'This location-sharing link has been disabled by the owner, has expired, or is invalid.',
+    viewerLiveStatus: 'Live location',
+    viewerStaleWarning: 'Location outdated — last update was more than 10 minutes ago.',
+    viewerWaitingGps: 'Waiting for first GPS update',
+    viewerWaitingGpsDesc:
+      'The link owner has enabled this link, but has not shared a GPS position yet. This page will update automatically as soon as coordinates arrive.',
+    viewerCenterBtn: 'Center',
   },
   bn: {
     appName: 'FamilyTrack',
     tagline: 'পরিবারের নিরাপদ রিয়েল-টাইম লোকেশন শেয়ারিং',
     signInTitle: 'আপনার পরিবারকে নিরাপদে কাছে রাখুন',
     signInSubtitle:
-      'গুগল অ্যাকাউন্ট দিয়ে সাইন ইন করে ব্যক্তিগত পারিবারিক গ্রুপ তৈরি করুন, অনুমতিক্রমে লাইভ জিপিএস শেয়ার করুন, ২৪ ঘণ্টার হিস্টোরি দেখুন এবং জরুরি SOS অ্যালার্ট পাঠান।',
+      'গুগল অ্যাকাউন্ট দিয়ে সাইন ইন করে নিরাপদ লিংকের মাধ্যমে আপনার লাইভ জিপিএস শেয়ার করুন। যারা লিংকটি খুলবেন তাদের কোনো গুগল অ্যাকাউন্ট বা রেজিস্ট্রেশন লাগবে না।',
     continueWithGoogle: 'Google দিয়ে চালিয়ে যান',
     signingIn: 'সাইন ইন হচ্ছে...',
     signOut: 'সাইন আউট',
@@ -221,6 +264,7 @@ export const translations = {
 
     // Nav
     navMap: 'মানচিত্র',
+    navShares: 'শেয়ার লিংক',
     navFamily: 'পরিবার',
     navHistory: 'হিস্টোরি',
     navSos: 'SOS',
@@ -412,6 +456,48 @@ export const translations = {
     freeTierLimitsTitle: 'ফ্রি প্ল্যানের সীমাবদ্ধতা',
     freeTierLimitsBody:
       'ছোট পরিবারের জন্য Firebase Spark ফ্রি প্ল্যান যথেষ্ট। OpenStreetMap টাইলস অ্যাট্রিবিউশনসহ বিনামূল্যে ব্যবহৃত হয়। বন্ধ অ্যাপে ব্যাকগ্রাউন্ড জিপিএস বা পুশ নোটিফিকেশনের নিশ্চয়তা নেই।',
+
+    // Public Sharing Links
+    shareLinksTitle: 'লাইভ লোকেশন শেয়ারিং লিংক',
+    shareActiveCountLabel: 'টি সক্রিয় লিংক',
+    shareNoneActiveLabel: 'কোনো সক্রিয় লিংক নেই',
+    refreshLocationBtn: 'লোকেশন রিফ্রেশ করুন',
+    disableSharingBtn: 'শেয়ারিং বন্ধ করুন',
+    createShareCardTitle: 'শেয়ারিং লিংক তৈরি করুন',
+    createShareCardDesc:
+      'একটি নিরাপদ র‍্যান্ডম লিংক তৈরি করুন। এই লিংকটি যার কাছে থাকবে তিনি লগইন ছাড়াই OpenStreetMap-এ আপনার লাইভ অবস্থান দেখতে পারবেন।',
+    createShareBtn: 'শেয়ারিং লিংক তৈরি করুন',
+    shareReadyLabel: 'আপনার গোপনীয় শেয়ারিং লিংক প্রস্তুত',
+    shareCreatedSuccess: 'শেয়ারিং লিংক তৈরি হয়েছে।',
+    shareDisabledSuccess: 'সক্রিয় শেয়ারিং লিংকগুলো বন্ধ করা হয়েছে।',
+    shareNativeText: 'FamilyTrack-এ আমার লাইভ অবস্থান দেখুন:',
+    bearerWarning:
+      'গোপনীয়তা সতর্কতা: যার কাছেই এই লিংক থাকবে তিনি আপনার নাম, অবস্থান, নির্ভুলতা ও সর্বশেষ আপডেটের সময় দেখতে পাবেন। এটি প্রকাশ্যে পোস্ট করবেন না। আপনার ইমেইল, ফোন, হিস্টোরি বা SOS তথ্য কখনো শেয়ার করা হয় না।',
+    yourShareLinksTitle: 'আপনার তৈরি করা লিংকসমূহ',
+    noShareLinksYet: 'এখনো কোনো শেয়ারিং লিংক তৈরি করা হয়নি। শুরু করতে উপরে "শেয়ারিং লিংক তৈরি করুন" বাটনে চাপ দিন।',
+    shareStatusActive: 'সক্রিয়',
+    shareStatusDisabled: 'বন্ধ',
+    previewLinkBtn: 'খুলুন',
+    disableLinkBtn: 'বন্ধ করুন',
+    enableLinkBtn: 'চালু করুন',
+    deleteBtn: 'মুছে ফেলুন',
+    deleteShareTitle: 'শেয়ারিং লিংক স্থায়ীভাবে মুছবেন?',
+    deleteShareBody: 'কেউ এই লিংক খুললে সাথে সাথেই এটি অনুপলব্ধ দেখাবে।',
+    expiry1Hour: '১ ঘণ্টা',
+    expiry24Hours: '২৪ ঘণ্টা',
+    expiry7Days: '৭ দিন',
+    expiry30Days: '৩০ দিন',
+    expiryNever: 'মেয়াদ নেই',
+    viewerLoading: 'শেয়ার করা লোকেশন লোড হচ্ছে...',
+    viewerUnavailableTitle: 'লিংকটি পাওয়া যাচ্ছে না',
+    viewerUnavailableBody:
+      'এই লোকেশন-শেয়ারিং লিংকটি মালিক বন্ধ করে দিয়েছেন, মেয়াদ শেষ হয়ে গেছে অথবা এটি অবৈধ।',
+    viewerLiveStatus: 'লাইভ লোকেশন',
+    viewerStaleWarning: 'পুরনো অবস্থান — সর্বশেষ আপডেট ১০ মিনিটের বেশি আগে।',
+    viewerWaitingGps: 'প্রথম জিপিএস আপডেটের অপেক্ষায়',
+    viewerWaitingGpsDesc:
+      'মালিক লিংকটি চালু করেছেন, কিন্তু এখনো জিপিএস অবস্থান পাঠাননি। অবস্থান পাওয়া গেলেই এই মানচিত্র স্বয়ংক্রিয়ভাবে আপডেট হবে।',
+    viewerCenterBtn: 'কেন্দ্রে আনুন',
   },
 } as const;
 

@@ -463,9 +463,76 @@
         }
       },
       "required": ["id", "familyId", "type", "actorId", "actorName", "title", "body", "createdAt"]
+    },
+    "PublicShare": {
+      "title": "Public Location Share Link",
+      "description": "Bearer-token public live location document readable only by exact token without login; writable strictly by owner.",
+      "type": "object",
+      "properties": {
+        "token": {
+          "type": "string",
+          "minLength": 32,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "hasLocation": {
+          "type": "boolean"
+        },
+        "latitude": {
+          "type": "number"
+        },
+        "longitude": {
+          "type": "number"
+        },
+        "accuracy": {
+          "type": "number"
+        },
+        "sharingEnabled": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "expiresAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "token",
+        "ownerUid",
+        "displayName",
+        "hasLocation",
+        "latitude",
+        "longitude",
+        "accuracy",
+        "sharingEnabled",
+        "createdAt",
+        "updatedAt",
+        "expiresAt"
+      ]
     }
   },
   "firestore": {
+    "/publicShares/{token}": {
+      "schema": { "$ref": "#/entities/PublicShare" },
+      "description": "Bearer-token public location share documents (exact-token GET when enabled & unexpired; no public list/write)."
+    },
     "/users/{userId}": {
       "schema": { "$ref": "#/entities/UserProfile" },
       "description": "Owner-only profile preferences and active family pointer."
