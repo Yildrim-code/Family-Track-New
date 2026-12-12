@@ -13,13 +13,15 @@ service cloud.firestore {
         return exists(/databases/$(database)/documents/users/$(uid)/shareLinks/$(token));
       }
       function validPublicShare(d) {
-        return d.keys().hasAll(['token','displayName','hasLocation','latitude','longitude','accuracy','sharingEnabled','createdAt','updatedAt','expiresAt'])
-          && d.keys().hasOnly(['token','displayName','hasLocation','latitude','longitude','accuracy','sharingEnabled','createdAt','updatedAt','expiresAt'])
+        return d.keys().hasAll(['token','displayName','hasLocation','latitude','longitude','accuracy','sharingEnabled','createdAt','updatedAt','expiresAt','currentMessage','messageUpdatedAt'])
+          && d.keys().hasOnly(['token','displayName','hasLocation','latitude','longitude','accuracy','sharingEnabled','createdAt','updatedAt','expiresAt','currentMessage','messageUpdatedAt'])
           && d.token == token && token.size() >= 32 && validId(token)
           && d.displayName is string && d.displayName.size() >= 1 && d.displayName.size() <= 100
           && d.hasLocation is bool && validCoords(d) && d.sharingEnabled is bool
           && d.createdAt is timestamp && d.updatedAt == request.time
-          && (d.expiresAt == null || d.expiresAt is timestamp);
+          && (d.expiresAt == null || d.expiresAt is timestamp)
+          && d.currentMessage is string && d.currentMessage.size() <= 500
+          && (d.messageUpdatedAt == null || d.messageUpdatedAt is timestamp);
       }
       allow get: if validId(token) && token.size() >= 32 && (
         (verified() && ownerHasLink(request.auth.uid))
@@ -35,7 +37,7 @@ service cloud.firestore {
         && ownerHasLink(request.auth.uid) && validPublicShare(request.resource.data)
         && request.resource.data.token == resource.data.token
         && request.resource.data.createdAt == resource.data.createdAt
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['displayName','hasLocation','latitude','longitude','accuracy','sharingEnabled','expiresAt','updatedAt']);
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['displayName','hasLocation','latitude','longitude','accuracy','sharingEnabled','expiresAt','updatedAt','currentMessage','messageUpdatedAt']);
       allow delete: if validId(token) && token.size() >= 32 && verified() && ownerHasLink(request.auth.uid);
     }
 
@@ -48,7 +50,7 @@ service cloud.firestore {
         && request.resource.data.sharingEnabled == true;
       allow update: if verified() && request.auth.uid == uid && validId(token)
         && request.resource.data.token == resource.data.token
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['displayName','hasLocation','latitude','longitude','accuracy','sharingEnabled','updatedAt']);
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['displayName','hasLocation','latitude','longitude','accuracy','sharingEnabled','updatedAt','currentMessage','messageUpdatedAt']);
       allow delete: if verified() && request.auth.uid == uid && validId(token);
     }
 
