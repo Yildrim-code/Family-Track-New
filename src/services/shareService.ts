@@ -1,6 +1,6 @@
-import { deleteDoc, doc, serverTimestamp, setDoc, Timestamp, updateDoc, writeBatch } from 'firebase/firestore';
+import { doc, serverTimestamp, Timestamp, writeBatch } from 'firebase/firestore';
 import type { User } from 'firebase/auth';
-import { db, handleFirestoreError, OperationType } from '../lib/firebase';
+import { auth, db, handleFirestoreError, OperationType } from '../lib/firebase';
 import { generateSecureId } from '../lib/helpers';
 import type { PublicShare } from '../types';
 
@@ -19,18 +19,18 @@ export async function createPublicShare(params: { user: User; expiresInHours: nu
   const latitude = params.initialCoords ? Math.max(-90,Math.min(90,params.initialCoords.latitude)) : 0;
   const longitude = params.initialCoords ? Math.max(-180,Math.min(180,params.initialCoords.longitude)) : 0;
   const accuracy = params.initialCoords ? Math.max(0,Math.min(100000,params.initialCoords.accuracy)) : 0;
-  let expiresAt: Timestamp | null = null;
-  if (params.expiresInHours && params.expiresInHours > 0) expiresAt = Timestamp.fromDate(new Date(Date.now()+Math.min(365*24-1,params.expiresInHours)*3600000));
+  const expiresAt = params.expiresInHours && params.expiresInHours > 0
+    ? Timestamp.fromDate(new Date(Date.now()+Math.min(365*24-1,params.expiresInHours)*3600000)) : null;
   const share: PublicShare = {token,displayName,hasLocation,latitude,longitude,accuracy,sharingEnabled:true,expiresAt};
   try {
     const batch = writeBatch(db);
-    batch.set(doc(db,'publicShares',token), {...share,createdAt:serverTimestamp(),updatedAt:serverTimestamp()});
     batch.set(doc(db,'users',params.user.uid,'shareLinks',token), {...share,createdAt:serverTimestamp(),updatedAt:serverTimestamp()});
+    batch.set(doc(db,'publicShares',token), {...share,createdAt:serverTimestamp(),updatedAt:serverTimestamp()});
     await batch.commit();
   } catch(error) { handleFirestoreError(error,OperationType.CREATE,`publicShares/${token}`); }
   return share;
 }
-export async function updateActiveSharesLocation(params: {tokens:string[];coords:{latitude:number;longitude:number;accuracy:number};displayName?:string}): Promise<void> {
+export async function updateActiveSharesLocation(params: {tokens:string[];ownerUid:string;coords:{latitude:number;longitude:number;accuracy:number};displayName?:string}): Promise<void> {
   if (!params.tokens.length) return;
   const latitude=Math.max(-90,Math.min(90,params.coords.latitude)), longitude=Math.max(-180,Math.min(180,params.coords.longitude)), accuracy=Math.max(0,Math.min(100000,params.coords.accuracy));
   try {
@@ -38,18 +38,18 @@ export async function updateActiveSharesLocation(params: {tokens:string[];coords
     for(const token of params.tokens.slice(0,50)) {
       const values={hasLocation:true,latitude,longitude,accuracy,updatedAt:serverTimestamp(),...(params.displayName?{displayName:params.displayName.trim().slice(0,100)}:{})};
       batch.update(doc(db,'publicShares',token),values);
-      const uid=(await import('firebase/auth')).getAuth; void uid;
+      batch.update(doc(db,'users',params.ownerUid,'shareLinks',token),values);
     }
     await batch.commit();
   } catch(error) { handleFirestoreError(error,OperationType.UPDATE,'publicShares'); }
 }
 export async function setPublicShareEnabled(token:string,enabled:boolean):Promise<void> {
+  const user=auth.currentUser;
+  if(!user) throw new Error('Please sign in again.');
   try {
-    const { auth } = await import('../lib/firebase');
-    if(!auth.currentUser) throw new Error('Please sign in again.');
     const batch=writeBatch(db), values={sharingEnabled:enabled,updatedAt:serverTimestamp()};
     batch.update(doc(db,'publicShares',token),values);
-    batch.update(doc(db,'users',auth.currentUser.uid,'shareLinks',token),values);
+    batch.update(doc(db,'users',user.uid,'shareLinks',token),values);
     await batch.commit();
   } catch(error) { handleFirestoreError(error,OperationType.UPDATE,`publicShares/${token}`); }
 }
@@ -57,12 +57,12 @@ export async function disableAllPublicShares(tokens:string[]):Promise<void> {
   for(const token of tokens.slice(0,50)) await setPublicShareEnabled(token,false);
 }
 export async function deletePublicShare(token:string):Promise<void> {
+  const user=auth.currentUser;
+  if(!user) throw new Error('Please sign in again.');
   try {
-    const { auth } = await import('../lib/firebase');
-    if(!auth.currentUser) throw new Error('Please sign in again.');
     const batch=writeBatch(db);
     batch.delete(doc(db,'publicShares',token));
-    batch.delete(doc(db,'users',auth.currentUser.uid,'shareLinks',token));
+    batch.delete(doc(db,'users',user.uid,'shareLinks',token));
     await batch.commit();
   } catch(error) { handleFirestoreError(error,OperationType.DELETE,`publicShares/${token}`); }
 }
