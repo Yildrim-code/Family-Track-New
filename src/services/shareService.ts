@@ -43,6 +43,21 @@ export async function updateActiveSharesLocation(params: {tokens:string[];ownerU
     await batch.commit();
   } catch(error) { handleFirestoreError(error,OperationType.UPDATE,'publicShares'); }
 }
+export async function publishOwnerMessage(tokens:string[], message:string):Promise<void> {
+  const user=auth.currentUser;
+  if(!user) throw new Error('Please sign in again.');
+  const clean=message.trim().slice(0,500);
+  if(!tokens.length) throw new Error('Create a sharing link first.');
+  try {
+    const batch=writeBatch(db);
+    for(const token of tokens.slice(0,50)) {
+      const values={currentMessage:clean,messageUpdatedAt:serverTimestamp(),updatedAt:serverTimestamp()};
+      batch.update(doc(db,'publicShares',token),values);
+      batch.update(doc(db,'users',user.uid,'shareLinks',token),values);
+    }
+    await batch.commit();
+  } catch(error) { handleFirestoreError(error,OperationType.UPDATE,'publicShares'); }
+}
 export async function setPublicShareEnabled(token:string,enabled:boolean):Promise<void> {
   const user=auth.currentUser;
   if(!user) throw new Error('Please sign in again.');
