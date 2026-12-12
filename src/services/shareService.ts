@@ -21,7 +21,7 @@ export async function createPublicShare(params: { user: User; expiresInHours: nu
   const accuracy = params.initialCoords ? Math.max(0,Math.min(100000,params.initialCoords.accuracy)) : 0;
   const expiresAt = params.expiresInHours && params.expiresInHours > 0
     ? Timestamp.fromDate(new Date(Date.now()+Math.min(365*24-1,params.expiresInHours)*3600000)) : null;
-  const share: PublicShare = {token,displayName,hasLocation,latitude,longitude,accuracy,sharingEnabled:true,expiresAt};
+  const share: PublicShare = {token,displayName,hasLocation,latitude,longitude,accuracy,sharingEnabled:true,currentMessage:'',messageUpdatedAt:null,expiresAt};
   try {
     const batch = writeBatch(db);
     batch.set(doc(db,'users',params.user.uid,'shareLinks',token), {...share,createdAt:serverTimestamp(),updatedAt:serverTimestamp()});
