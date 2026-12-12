@@ -30,6 +30,8 @@ interface PublicViewerData {
   longitude: number;
   accuracy: number;
   sharingEnabled: boolean;
+  currentMessage?: string;
+  messageUpdatedAt?: Timestamp | null;
   updatedAt?: Timestamp | null;
   expiresAt?: Timestamp | null;
 }
@@ -133,6 +135,8 @@ export const PublicShareViewer: React.FC<PublicShareViewerProps> = ({
           longitude: typeof raw.longitude === 'number' ? raw.longitude : 0,
           accuracy: typeof raw.accuracy === 'number' ? raw.accuracy : 0,
           sharingEnabled: true,
+          currentMessage: typeof raw.currentMessage === 'string' ? raw.currentMessage.slice(0, 500) : '',
+          messageUpdatedAt: (raw.messageUpdatedAt as Timestamp | null | undefined) ?? null,
           updatedAt: (raw.updatedAt as Timestamp | null | undefined) ?? null,
           expiresAt,
         });
@@ -304,6 +308,14 @@ export const PublicShareViewer: React.FC<PublicShareViewerProps> = ({
                 )}
               </div>
             </div>
+
+            {shareData.currentMessage && (
+              <section aria-live="polite" className="mx-4 sm:mx-auto sm:w-full sm:max-w-5xl mt-3 rounded-xl border border-blue-200 dark:border-blue-900 bg-blue-50 dark:bg-blue-950/40 px-4 py-3">
+                <p className="text-[11px] font-semibold uppercase tracking-wide text-blue-700 dark:text-blue-300">Message from {shareData.displayName}</p>
+                <p className="mt-1 whitespace-pre-wrap break-words text-sm leading-relaxed text-slate-900 dark:text-slate-100">{shareData.currentMessage}</p>
+                {shareData.messageUpdatedAt && <p className="mt-1.5 text-[11px] text-slate-500 dark:text-slate-400">{formatRelativeTime(shareData.messageUpdatedAt, lang, nowTick)}</p>}
+              </section>
+            )}
 
             {/* Interactive Map Area */}
             {shareData.hasLocation ? (
