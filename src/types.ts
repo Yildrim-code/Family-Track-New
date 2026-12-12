@@ -133,6 +133,8 @@ export interface PublicShare {
   longitude: number;
   accuracy: number;
   sharingEnabled: boolean;
+  currentMessage?: string;
+  messageUpdatedAt?: Timestamp | null;
   createdAt?: Timestamp | null;
   updatedAt?: Timestamp | null;
   expiresAt?: Timestamp | null;
