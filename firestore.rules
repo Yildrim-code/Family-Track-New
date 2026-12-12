@@ -131,6 +131,165 @@ service cloud.firestore {
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['familyName', 'role']);
         allow delete: if validId(uid) && validId(fid) && verified() && (request.auth.uid == uid || isAdmin(fid));
       }
+
+      match /notifications/{notifId} {
+        allow get, list: if validId(uid) && verified() && request.auth.uid == uid;
+        allow create: if validId(uid) && validId(notifId) && verified()
+          && request.resource.data.keys().hasAll(['id', 'recipientUid', 'actorUid', 'actorName', 'actorPhotoURL', 'type', 'familyId', 'familyName', 'requestId', 'title', 'body', 'read', 'createdAt'])
+          && request.resource.data.keys().hasOnly(['id', 'recipientUid', 'actorUid', 'actorName', 'actorPhotoURL', 'type', 'familyId', 'familyName', 'requestId', 'title', 'body', 'read', 'createdAt'])
+          && request.resource.data.id == notifId
+          && request.resource.data.recipientUid == uid
+          && request.resource.data.actorUid == request.auth.uid
+          && request.resource.data.actorName is string && request.resource.data.actorName.size() >= 1 && request.resource.data.actorName.size() <= 100
+          && request.resource.data.actorPhotoURL is string && request.resource.data.actorPhotoURL.size() <= 500 && (request.resource.data.actorPhotoURL == '' || request.resource.data.actorPhotoURL.matches('^https://.*'))
+          && request.resource.data.type in ['membership_request', 'request_accepted', 'request_declined', 'member_joined', 'member_removed']
+          && request.resource.data.familyId is string && request.resource.data.familyId.size() <= 128
+          && request.resource.data.familyName is string && request.resource.data.familyName.size() <= 80
+          && request.resource.data.requestId is string && request.resource.data.requestId.size() <= 128
+          && request.resource.data.title is string && request.resource.data.title.size() >= 1 && request.resource.data.title.size() <= 120
+          && request.resource.data.body is string && request.resource.data.body.size() >= 1 && request.resource.data.body.size() <= 300
+          && request.resource.data.read == false
+          && request.resource.data.createdAt == request.time
+          && (
+            (request.resource.data.type in ['membership_request', 'member_removed'] && isAdmin(request.resource.data.familyId))
+            || (request.resource.data.type in ['request_accepted', 'request_declined']
+              && request.resource.data.requestId != ''
+              && get(/databases/$(database)/documents/membershipRequests/$(request.resource.data.requestId)).data.targetUid == request.auth.uid
+              && get(/databases/$(database)/documents/membershipRequests/$(request.resource.data.requestId)).data.requesterUid == uid)
+            || (request.resource.data.type == 'member_joined' && isMember(request.resource.data.familyId))
+          );
+        allow update: if validId(uid) && validId(notifId) && verified() && request.auth.uid == uid
+          && request.resource.data.read is bool
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read']);
+        allow delete: if validId(uid) && validId(notifId) && verified() && request.auth.uid == uid;
+      }
+    }
+
+    // Public profiles for Messenger-style user discovery (verified users only; no email/phone/tokens/location).
+    match /publicProfiles/{uid} {
+      function validProfile(d) {
+        return d.keys().hasAll(['uid', 'username', 'usernameLower', 'displayName', 'displayNameLower', 'photoURL', 'bio', 'createdAt', 'updatedAt', 'lastActiveAt'])
+          && d.keys().hasOnly(['uid', 'username', 'usernameLower', 'displayName', 'displayNameLower', 'photoURL', 'bio', 'createdAt', 'updatedAt', 'lastActiveAt'])
+          && d.uid == uid
+          && d.username is string && d.username.size() >= 3 && d.username.size() <= 30
+          && d.username.matches('^[a-zA-Z0-9_][a-zA-Z0-9._]{1,28}[a-zA-Z0-9_]$')
+          && d.usernameLower is string && d.usernameLower == d.username.lower()
+          && d.displayName is string && d.displayName.size() >= 1 && d.displayName.size() <= 100
+          && d.displayNameLower is string && d.displayNameLower == d.displayName.lower()
+          && d.photoURL is string && d.photoURL.size() <= 500 && (d.photoURL == '' || d.photoURL.matches('^https://.*'))
+          && d.bio is string && d.bio.size() <= 160
+          && d.createdAt is timestamp
+          && d.updatedAt == request.time
+          && d.lastActiveAt == request.time;
+      }
+
+      allow get: if validId(uid) && verified();
+      allow list: if verified() && request.query.limit <= 30;
+      allow create: if validId(uid) && verified() && request.auth.uid == uid
+        && validProfile(request.resource.data)
+        && request.resource.data.createdAt == request.time
+        && getAfter(/databases/$(database)/documents/usernames/$(request.resource.data.usernameLower)).data.uid == request.auth.uid;
+      allow update: if validId(uid) && verified() && request.auth.uid == uid
+        && (
+          (
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['updatedAt', 'lastActiveAt'])
+            && request.resource.data.updatedAt == request.time
+            && request.resource.data.lastActiveAt == request.time
+          )
+          || (
+            validProfile(request.resource.data)
+            && request.resource.data.uid == resource.data.uid
+            && request.resource.data.createdAt == resource.data.createdAt
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['username', 'usernameLower', 'displayName', 'displayNameLower', 'photoURL', 'bio', 'updatedAt', 'lastActiveAt'])
+            && (
+              request.resource.data.usernameLower == resource.data.usernameLower
+              || getAfter(/databases/$(database)/documents/usernames/$(request.resource.data.usernameLower)).data.uid == request.auth.uid
+            )
+          )
+        );
+      allow delete: if false;
+    }
+
+    // Atomic case-insensitive username uniqueness locks.
+    match /usernames/{usernameLower} {
+      allow get: if verified() && usernameLower is string && usernameLower.size() >= 3 && usernameLower.size() <= 30;
+      allow list: if false;
+      allow create: if verified()
+        && usernameLower is string && usernameLower.size() >= 3 && usernameLower.size() <= 30
+        && usernameLower.matches('^[a-z0-9_][a-z0-9._]{1,28}[a-z0-9_]$')
+        && request.resource.data.keys().hasAll(['usernameLower', 'uid', 'createdAt'])
+        && request.resource.data.keys().hasOnly(['usernameLower', 'uid', 'createdAt'])
+        && request.resource.data.usernameLower == usernameLower
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.createdAt == request.time;
+      allow update: if false;
+      allow delete: if verified() && resource.data.uid == request.auth.uid;
+    }
+
+    // Direct in-app family membership requests (deterministic ID: familyId__targetUid).
+    match /membershipRequests/{requestId} {
+      function validRequest(d) {
+        return d.keys().hasAll(['id', 'familyId', 'familyName', 'requesterUid', 'requesterName', 'requesterUsername', 'requesterPhotoURL', 'targetUid', 'targetName', 'targetUsername', 'targetPhotoURL', 'roleToGrant', 'status', 'createdAt', 'updatedAt'])
+          && d.keys().hasOnly(['id', 'familyId', 'familyName', 'requesterUid', 'requesterName', 'requesterUsername', 'requesterPhotoURL', 'targetUid', 'targetName', 'targetUsername', 'targetPhotoURL', 'roleToGrant', 'status', 'createdAt', 'updatedAt'])
+          && d.id == requestId
+          && validId(d.familyId)
+          && d.familyName is string && d.familyName.size() >= 2 && d.familyName.size() <= 80
+          && validId(d.requesterUid) && validId(d.targetUid) && d.requesterUid != d.targetUid
+          && d.requesterName is string && d.requesterName.size() >= 1 && d.requesterName.size() <= 100
+          && d.requesterUsername is string && d.requesterUsername.size() <= 30
+          && d.requesterPhotoURL is string && d.requesterPhotoURL.size() <= 500 && (d.requesterPhotoURL == '' || d.requesterPhotoURL.matches('^https://.*'))
+          && d.targetName is string && d.targetName.size() >= 1 && d.targetName.size() <= 100
+          && d.targetUsername is string && d.targetUsername.size() <= 30
+          && d.targetPhotoURL is string && d.targetPhotoURL.size() <= 500 && (d.targetPhotoURL == '' || d.targetPhotoURL.matches('^https://.*'))
+          && d.roleToGrant in ['member', 'admin']
+          && d.status in ['pending', 'accepted', 'declined', 'cancelled']
+          && d.createdAt is timestamp
+          && d.updatedAt == request.time;
+      }
+
+      allow get: if validId(requestId) && verified() && (
+        resource.data.targetUid == request.auth.uid
+        || resource.data.requesterUid == request.auth.uid
+        || isAdmin(resource.data.familyId)
+      );
+      allow list: if verified() && resource.data.targetUid == request.auth.uid;
+      allow list: if verified() && isMember(resource.data.familyId);
+      allow create: if validId(requestId) && verified()
+        && validRequest(request.resource.data)
+        && requestId == request.resource.data.familyId + '__' + request.resource.data.targetUid
+        && isAdmin(request.resource.data.familyId)
+        && request.resource.data.requesterUid == request.auth.uid
+        && request.resource.data.status == 'pending'
+        && request.resource.data.createdAt == request.time
+        && !exists(/databases/$(database)/documents/families/$(request.resource.data.familyId)/members/$(request.resource.data.targetUid));
+      allow update: if validId(requestId) && verified()
+        && validRequest(request.resource.data)
+        && request.resource.data.id == resource.data.id
+        && request.resource.data.familyId == resource.data.familyId
+        && request.resource.data.targetUid == resource.data.targetUid
+        && request.resource.data.createdAt == resource.data.createdAt
+        && (
+          (resource.data.status == 'pending'
+            && resource.data.targetUid == request.auth.uid
+            && request.resource.data.status == 'accepted'
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt'])
+            && existsAfter(/databases/$(database)/documents/families/$(resource.data.familyId)/members/$(request.auth.uid)))
+          || (resource.data.status == 'pending'
+            && resource.data.targetUid == request.auth.uid
+            && request.resource.data.status == 'declined'
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt']))
+          || (resource.data.status == 'pending'
+            && isAdmin(resource.data.familyId)
+            && request.resource.data.status == 'cancelled'
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt']))
+          || (resource.data.status in ['declined', 'cancelled']
+            && isAdmin(resource.data.familyId)
+            && request.resource.data.status == 'pending'
+            && request.resource.data.requesterUid == request.auth.uid
+            && !exists(/databases/$(database)/documents/families/$(resource.data.familyId)/members/$(resource.data.targetUid))
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['familyName', 'requesterUid', 'requesterName', 'requesterUsername', 'requesterPhotoURL', 'targetName', 'targetUsername', 'targetPhotoURL', 'roleToGrant', 'status', 'updatedAt']))
+        );
+      allow delete: if validId(requestId) && isAdmin(resource.data.familyId);
     }
 
     // Invitations (expiring link + email)
@@ -226,7 +385,14 @@ service cloud.firestore {
             (request.resource.data.role == 'admin' && request.resource.data.joinedViaInviteId == ''
               && !exists(/databases/$(database)/documents/families/$(fid))
               && getAfter(/databases/$(database)/documents/families/$(fid)).data.createdBy == request.auth.uid)
+            || (request.resource.data.joinedViaInviteId == 'req:' + fid + '__' + request.auth.uid
+              && get(/databases/$(database)/documents/membershipRequests/$(fid + '__' + request.auth.uid)).data.status == 'pending'
+              && get(/databases/$(database)/documents/membershipRequests/$(fid + '__' + request.auth.uid)).data.targetUid == request.auth.uid
+              && get(/databases/$(database)/documents/membershipRequests/$(fid + '__' + request.auth.uid)).data.familyId == fid
+              && get(/databases/$(database)/documents/membershipRequests/$(fid + '__' + request.auth.uid)).data.roleToGrant == request.resource.data.role
+              && getAfter(/databases/$(database)/documents/membershipRequests/$(fid + '__' + request.auth.uid)).data.status == 'accepted')
             || (request.resource.data.joinedViaInviteId != ''
+              && !request.resource.data.joinedViaInviteId.matches('^req:.*')
               && get(/databases/$(database)/documents/invitations/$(request.resource.data.joinedViaInviteId)).data.status == 'pending'
               && get(/databases/$(database)/documents/invitations/$(request.resource.data.joinedViaInviteId)).data.familyId == fid
               && get(/databases/$(database)/documents/invitations/$(request.resource.data.joinedViaInviteId)).data.expiresAt > request.time

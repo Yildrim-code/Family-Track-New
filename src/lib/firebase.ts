@@ -6,7 +6,7 @@ import {
   setPersistence,
   type Auth,
 } from 'firebase/auth';
-import { doc, getDocFromServer, getFirestore, type Firestore } from 'firebase/firestore';
+import { doc, getDocFromServer, getFirestore, initializeFirestore, type Firestore } from 'firebase/firestore';
 import bundledConfig from '../../firebase-applet-config.json';
 
 interface FirebaseWebConfig {
@@ -71,9 +71,17 @@ if (firebaseConfig) {
   setPersistence(authInstance, browserLocalPersistence).catch(() => {
     // Browser may restrict local persistence in private browsing contexts.
   });
-  dbInstance = firebaseConfig.firestoreDatabaseId
-    ? getFirestore(appInstance, firebaseConfig.firestoreDatabaseId)
-    : getFirestore(appInstance);
+  try {
+    dbInstance = initializeFirestore(
+      appInstance,
+      { experimentalAutoDetectLongPolling: true },
+      firebaseConfig.firestoreDatabaseId || undefined
+    );
+  } catch {
+    dbInstance = firebaseConfig.firestoreDatabaseId
+      ? getFirestore(appInstance, firebaseConfig.firestoreDatabaseId)
+      : getFirestore(appInstance);
+  }
   googleProviderInstance = new GoogleAuthProvider();
   googleProviderInstance.setCustomParameters({ prompt: 'select_account' });
 }
@@ -138,17 +146,27 @@ export function handleFirestoreError(
 
 export async function testConnection(): Promise<boolean> {
   if (!dbInstance) return false;
-  try {
-    await getDocFromServer(doc(dbInstance, 'test', 'connection'));
-    return true;
-  } catch (error) {
-    if (error instanceof Error && error.message.includes('the client is offline')) {
-      console.error('Please check your Firebase configuration.');
-      return false;
+  if (typeof navigator !== 'undefined' && !navigator.onLine) return false;
+
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      await getDocFromServer(doc(dbInstance, 'test', 'connection'));
+      return true;
+    } catch (error) {
+      const msg = error instanceof Error ? error.message.toLowerCase() : String(error).toLowerCase();
+      if (msg.includes('the client is offline') || msg.includes('unavailable')) {
+        if (attempt === 0) {
+          await new Promise((resolve) => window.setTimeout(resolve, 1500));
+          continue;
+        }
+        console.warn('Firestore is temporarily unreachable. Will retry when network stabilizes.');
+        return false;
+      }
+      // A permission-denied response confirms Firestore is reachable and rules are enforced.
+      return true;
     }
-    // A permission-denied response confirms Firestore is reachable and rules are enforced.
-    return true;
   }
+  return false;
 }
 
 export function isQuotaExceededError(error: unknown): boolean {

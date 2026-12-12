@@ -32,6 +32,7 @@ import type {
   Language,
   MapStyle,
   MemberLocation,
+  PublicProfile,
   SharingStatus,
 } from '../types';
 
@@ -91,6 +92,7 @@ interface FamilyMapViewProps {
   familyName: string;
   currentUid: string;
   members: FamilyMember[];
+  memberProfiles?: Record<string, PublicProfile>;
   locations: Record<string, MemberLocation>;
   mapStyle: MapStyle;
   onToggleMapStyle: () => void;
@@ -112,6 +114,7 @@ export const FamilyMapView: React.FC<FamilyMapViewProps> = ({
   familyName,
   currentUid,
   members,
+  memberProfiles = {},
   locations,
   mapStyle,
   onToggleMapStyle,
@@ -459,9 +462,14 @@ export const FamilyMapView: React.FC<FamilyMapViewProps> = ({
                   <Avatar name={selectedEntry.member.displayName} photoURL={selectedEntry.member.photoURL} size="md" />
                   <div className="min-w-0">
                     <p className="text-sm font-semibold text-slate-900 dark:text-white truncate">
-                      {selectedEntry.member.displayName}
+                      {memberProfiles[selectedEntry.member.uid]?.displayName || selectedEntry.member.displayName}
                       {selectedEntry.member.uid === currentUid ? ` (${t(lang, 'you')})` : ''}
                     </p>
+                    {memberProfiles[selectedEntry.member.uid]?.username && (
+                      <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                        @{memberProfiles[selectedEntry.member.uid].username}
+                      </p>
+                    )}
                     <p className={`text-xs ${statusColor(selectedEntry.member.sharingStatus, selectedEntry.loc)}`}>
                       {statusText(selectedEntry.member.sharingStatus, selectedEntry.loc)}
                     </p>
@@ -552,10 +560,11 @@ export const FamilyMapView: React.FC<FamilyMapViewProps> = ({
                     <Avatar name={member.displayName} photoURL={member.photoURL} size="md" />
                     <div className="min-w-0">
                       <p className="text-sm font-semibold text-slate-900 dark:text-white truncate">
-                        {member.displayName}
+                        {memberProfiles[member.uid]?.displayName || member.displayName}
                         {member.uid === currentUid ? ` (${t(lang, 'you')})` : ''}
                       </p>
                       <p className="text-xs text-slate-500 dark:text-slate-400 truncate tabular-nums">
+                        {memberProfiles[member.uid]?.username ? `@${memberProfiles[member.uid].username} · ` : ''}
                         <span className={statusColor(member.sharingStatus, loc)}>
                           {statusText(member.sharingStatus, loc)}
                         </span>

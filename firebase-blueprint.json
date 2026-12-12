@@ -466,17 +466,12 @@
     },
     "PublicShare": {
       "title": "Public Location Share Link",
-      "description": "Bearer-token public live location document readable only by exact token without login; writable strictly by owner.",
+      "description": "Bearer-token public live location document readable only by exact token without login; owner identity is stored privately under users/{userId}/shareLinks/{token}.",
       "type": "object",
       "properties": {
         "token": {
           "type": "string",
           "minLength": 32,
-          "maxLength": 128,
-          "pattern": "^[a-zA-Z0-9_\\-]+$"
-        },
-        "ownerUid": {
-          "type": "string",
           "maxLength": 128,
           "pattern": "^[a-zA-Z0-9_\\-]+$"
         },
@@ -500,6 +495,14 @@
         "sharingEnabled": {
           "type": "boolean"
         },
+        "currentMessage": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "messageUpdatedAt": {
+          "type": ["string", "null"],
+          "format": "date-time"
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time"
@@ -509,29 +512,315 @@
           "format": "date-time"
         },
         "expiresAt": {
-          "type": "string",
+          "type": ["string", "null"],
           "format": "date-time"
         }
       },
       "required": [
         "token",
-        "ownerUid",
         "displayName",
         "hasLocation",
         "latitude",
         "longitude",
         "accuracy",
         "sharingEnabled",
+        "currentMessage",
+        "messageUpdatedAt",
         "createdAt",
         "updatedAt",
         "expiresAt"
       ]
+    },
+    "PublicProfile": {
+      "title": "Public Directory Profile",
+      "description": "Limited searchable FamilyTrack profile for authenticated user discovery. Never stores email, phone, tokens, or location.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "username": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 30,
+          "pattern": "^[a-zA-Z0-9_][a-zA-Z0-9._]{1,28}[a-zA-Z0-9_]$"
+        },
+        "usernameLower": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 30,
+          "pattern": "^[a-z0-9_][a-z0-9._]{1,28}[a-z0-9_]$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "displayNameLower": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "photoURL": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "bio": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "lastActiveAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "username",
+        "usernameLower",
+        "displayName",
+        "displayNameLower",
+        "photoURL",
+        "bio",
+        "createdAt",
+        "updatedAt",
+        "lastActiveAt"
+      ]
+    },
+    "UsernameClaim": {
+      "title": "Username Claim",
+      "description": "Case-insensitive uniqueness reservation document mapping lowercase username to owner UID.",
+      "type": "object",
+      "properties": {
+        "usernameLower": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 30,
+          "pattern": "^[a-z0-9_][a-z0-9._]{1,28}[a-z0-9_]$"
+        },
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["usernameLower", "uid", "createdAt"]
+    },
+    "MembershipRequest": {
+      "title": "Family Membership Request",
+      "description": "Direct in-app request sent by a family administrator to a registered FamilyTrack user.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "familyId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "familyName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "requesterUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "requesterName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "requesterUsername": {
+          "type": "string",
+          "maxLength": 30
+        },
+        "requesterPhotoURL": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "targetUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "targetName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "targetUsername": {
+          "type": "string",
+          "maxLength": 30
+        },
+        "targetPhotoURL": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "roleToGrant": {
+          "type": "string",
+          "enum": ["member", "admin"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "accepted", "declined", "cancelled"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "familyId",
+        "familyName",
+        "requesterUid",
+        "requesterName",
+        "requesterUsername",
+        "requesterPhotoURL",
+        "targetUid",
+        "targetName",
+        "targetUsername",
+        "targetPhotoURL",
+        "roleToGrant",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "UserNotification": {
+      "title": "User Notification",
+      "description": "Private real-time notification delivered to a specific registered user.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "recipientUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "actorUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "actorName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "actorPhotoURL": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "membership_request",
+            "request_accepted",
+            "request_declined",
+            "member_joined",
+            "member_removed"
+          ]
+        },
+        "familyId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "familyName": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "requestId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "body": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "read": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "recipientUid",
+        "actorUid",
+        "actorName",
+        "actorPhotoURL",
+        "type",
+        "familyId",
+        "familyName",
+        "requestId",
+        "title",
+        "body",
+        "read",
+        "createdAt"
+      ]
     }
   },
   "firestore": {
+    "/publicProfiles/{userId}": {
+      "schema": { "$ref": "#/entities/PublicProfile" },
+      "description": "Searchable public profile directory readable only by verified authenticated users (no PII or location)."
+    },
+    "/usernames/{usernameLower}": {
+      "schema": { "$ref": "#/entities/UsernameClaim" },
+      "description": "Atomic case-insensitive username uniqueness locks."
+    },
+    "/membershipRequests/{requestId}": {
+      "schema": { "$ref": "#/entities/MembershipRequest" },
+      "description": "Direct in-app family membership requests with deterministic ID familyId__targetUid."
+    },
+    "/users/{userId}/notifications/{notifId}": {
+      "schema": { "$ref": "#/entities/UserNotification" },
+      "description": "Owner-scoped real-time notifications for membership requests and responses."
+    },
     "/publicShares/{token}": {
       "schema": { "$ref": "#/entities/PublicShare" },
-      "description": "Bearer-token public location share documents (exact-token GET when enabled & unexpired; no public list/write)."
+      "description": "Bearer-token public location share documents (exact-token GET when enabled & unexpired; no ownerUid; no public list/write)."
+    },
+    "/users/{userId}/shareLinks/{token}": {
+      "schema": { "$ref": "#/entities/PublicShare" },
+      "description": "Strictly owner-scoped private index of generated public location sharing links."
     },
     "/users/{userId}": {
       "schema": { "$ref": "#/entities/UserProfile" },

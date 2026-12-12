@@ -3,10 +3,25 @@ import type { Timestamp } from 'firebase/firestore';
 export type Language = 'en' | 'bn';
 export type ThemeMode = 'light' | 'dark';
 export type MapStyle = 'light' | 'dark';
-export type TabId = 'map' | 'shares' | 'family' | 'history' | 'sos' | 'settings';
+export type TabId =
+  | 'map'
+  | 'people'
+  | 'family'
+  | 'notifications'
+  | 'history'
+  | 'sos'
+  | 'shares'
+  | 'settings';
 export type MemberRole = 'admin' | 'member';
 export type SharingStatus = 'active' | 'paused' | 'stopped';
 export type InvitationStatus = 'pending' | 'accepted' | 'rejected' | 'revoked';
+export type MembershipRequestStatus = 'pending' | 'accepted' | 'declined' | 'cancelled';
+export type UserNotificationType =
+  | 'membership_request'
+  | 'request_accepted'
+  | 'request_declined'
+  | 'member_joined'
+  | 'member_removed';
 export type NotificationType =
   | 'invite_sent'
   | 'member_joined'
@@ -138,4 +153,51 @@ export interface PublicShare {
   createdAt?: Timestamp | null;
   updatedAt?: Timestamp | null;
   expiresAt?: Timestamp | null;
+}
+
+export interface PublicProfile {
+  uid: string;
+  username: string;
+  usernameLower: string;
+  displayName: string;
+  displayNameLower: string;
+  photoURL: string;
+  bio: string;
+  createdAt?: Timestamp | null;
+  updatedAt?: Timestamp | null;
+  lastActiveAt?: Timestamp | null;
+}
+
+export interface MembershipRequest {
+  id: string;
+  familyId: string;
+  familyName: string;
+  requesterUid: string;
+  requesterName: string;
+  requesterUsername: string;
+  requesterPhotoURL: string;
+  targetUid: string;
+  targetName: string;
+  targetUsername: string;
+  targetPhotoURL: string;
+  roleToGrant: MemberRole;
+  status: MembershipRequestStatus;
+  createdAt?: Timestamp | null;
+  updatedAt?: Timestamp | null;
+}
+
+export interface UserNotification {
+  id: string;
+  recipientUid: string;
+  actorUid: string;
+  actorName: string;
+  actorPhotoURL: string;
+  type: UserNotificationType;
+  familyId: string;
+  familyName: string;
+  requestId: string;
+  title: string;
+  body: string;
+  read: boolean;
+  createdAt?: Timestamp | null;
 }

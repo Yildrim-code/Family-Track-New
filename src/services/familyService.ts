@@ -407,12 +407,31 @@ export async function removeFamilyMember(
   familyId: string,
   memberUid: string,
   memberName: string,
-  actor: User
+  actor: User,
+  familyName = 'your family group'
 ): Promise<void> {
   const notifId = `ntf_${generateSecureId(18)}`;
+  const personalNotifId = `un_${generateSecureId(20)}`;
   const actorName = (actor.displayName || 'Admin').trim().slice(0, 100);
+  const actorPhotoURL = sanitizeHttpsUrl(actor.photoURL);
+  const safeFamilyName = familyName.trim().slice(0, 80) || 'Family';
   try {
     const batch = writeBatch(db);
+    batch.set(doc(db, 'users', memberUid, 'notifications', personalNotifId), {
+      id: personalNotifId,
+      recipientUid: memberUid,
+      actorUid: actor.uid,
+      actorName,
+      actorPhotoURL,
+      type: 'member_removed',
+      familyId,
+      familyName: safeFamilyName,
+      requestId: '',
+      title: 'Removed from family',
+      body: `${actorName} removed you from ${safeFamilyName}.`,
+      read: false,
+      createdAt: serverTimestamp(),
+    });
     batch.delete(doc(db, 'families', familyId, 'members', memberUid));
     batch.delete(doc(db, 'families', familyId, 'locations', memberUid));
     batch.delete(doc(db, 'users', memberUid, 'memberships', familyId));

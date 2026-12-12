@@ -1,10 +1,12 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   Bell,
   History,
+  Link2,
   Map as MapIcon,
   MapPin,
+  Search,
   Settings,
   Users,
   WifiOff,
@@ -27,16 +29,20 @@ import {
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { ConfigMissingView } from './components/ConfigMissingView';
 import { SignInView } from './components/SignInView';
-import { OnboardingView } from './components/OnboardingView';
+import { PublicShareViewer } from './components/PublicShareViewer';
+import { ProfileSetupView } from './components/ProfileSetupView';
 import { FamilyMapView } from './components/FamilyMapView';
-import { FamilyView } from './components/FamilyView';
+import { PeopleView } from './components/PeopleView';
+import { FamilyManagementView } from './components/FamilyManagementView';
+import { NotificationsView } from './components/NotificationsView';
 import { HistoryView } from './components/HistoryView';
 import { SosView } from './components/SosView';
+import { ShareLinksView } from './components/ShareLinksView';
 import { SettingsView } from './components/SettingsView';
-import { NotificationsDrawer } from './components/NotificationsDrawer';
 import { Avatar } from './components/Avatar';
 import { useOnlineStatus } from './hooks/useOnlineStatus';
 import { useGeolocationSharing } from './hooks/useGeolocationSharing';
+import { usePublicShareGps } from './hooks/usePublicShareGps';
 import {
   auth,
   db,
@@ -52,14 +58,11 @@ import {
   acceptInvitation,
   cleanupOldOwnHistory,
   createFamilyGroup,
-  createInvitation,
   fetchInvitationById,
   leaveFamilyGroup,
-  rejectInvitation,
   removeFamilyMember,
   renameFamilyGroup,
   resolveSosAlert,
-  revokeInvitation,
   sendSosAlert,
   syncUserOnSignIn,
   updateMemberRole,
@@ -67,6 +70,29 @@ import {
   updateUserLanguage,
   updateUserPhone,
 } from './services/familyService';
+import {
+  fetchProfilesByIds,
+  getPublicProfile,
+  savePublicProfile,
+  touchProfilePresence,
+} from './services/profileService';
+import {
+  acceptMembershipRequest,
+  cancelMembershipRequest,
+  declineMembershipRequest,
+  deleteUserNotification,
+  markAllUserNotificationsRead,
+  markUserNotificationRead,
+  sendMembershipRequest,
+} from './services/requestService';
+import {
+  createPublicShare,
+  deletePublicShare,
+  disableAllPublicShares,
+  isValidShareToken,
+  publishOwnerMessage,
+  setPublicShareEnabled,
+} from './services/shareService';
 import type {
   Family,
   FamilyMember,
@@ -76,12 +102,22 @@ import type {
   LocationHistoryPoint,
   MapStyle,
   MemberLocation,
-  MemberRole,
+  MembershipRequest,
+  PublicProfile,
+  PublicShare,
   SosAlert,
   TabId,
   ThemeMode,
   UserMembership,
+  UserNotification,
 } from './types';
+
+function readInitialShareToken(): string {
+  if (typeof window === 'undefined') return '';
+  const params = new URLSearchParams(window.location.search);
+  const raw = params.get('share') || '';
+  return isValidShareToken(raw) ? raw.trim() : '';
+}
 
 function readInitialInviteParam(): string {
   if (typeof window === 'undefined') return '';
@@ -102,6 +138,7 @@ function clearInviteParamFromUrl(): void {
 function FamilyTrackApp() {
   const isOnline = useOnlineStatus();
 
+  const [publicShareToken] = useState<string>(readInitialShareToken);
   const [lang, setLang] = useState<Language>(() =>
     localStorage.getItem('ft_lang') === 'bn' ? 'bn' : 'en'
   );
@@ -117,32 +154,31 @@ function FamilyTrackApp() {
   const [signingIn, setSigningIn] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
 
+  const [accountLoaded, setAccountLoaded] = useState(false);
+  const [myPublicProfile, setMyPublicProfile] = useState<PublicProfile | null>(null);
   const [activeFamilyId, setActiveFamilyId] = useState('');
   const [userPhone, setUserPhone] = useState('');
   const [memberships, setMemberships] = useState<UserMembership[]>([]);
-  const [profileLoaded, setProfileLoaded] = useState(false);
 
   const [familyDoc, setFamilyDoc] = useState<Family | null>(null);
   const [members, setMembers] = useState<FamilyMember[]>([]);
+  const [memberProfiles, setMemberProfiles] = useState<Record<string, PublicProfile>>({});
   const [locations, setLocations] = useState<Record<string, MemberLocation>>({});
   const [historyPoints, setHistoryPoints] = useState<LocationHistoryPoint[]>([]);
   const [sosAlerts, setSosAlerts] = useState<SosAlert[]>([]);
-  const [notifications, setNotifications] = useState<FamilyNotification[]>([]);
-  const [sentInvites, setSentInvites] = useState<Invitation[]>([]);
-  const [pendingEmailInvites, setPendingEmailInvites] = useState<Invitation[]>([]);
+  const [familyNotifications, setFamilyNotifications] = useState<FamilyNotification[]>([]);
+
+  const [userNotifications, setUserNotifications] = useState<UserNotification[]>([]);
+  const [incomingRequests, setIncomingRequests] = useState<MembershipRequest[]>([]);
+  const [outgoingRequests, setOutgoingRequests] = useState<MembershipRequest[]>([]);
+  const [publicShares, setPublicShares] = useState<PublicShare[]>([]);
 
   const [pendingInviteParam, setPendingInviteParam] = useState<string>(readInitialInviteParam);
   const [linkInvite, setLinkInvite] = useState<Invitation | null>(null);
-  const [linkInviteError, setLinkInviteError] = useState<string | null>(null);
 
   const [activeTab, setActiveTab] = useState<TabId>('map');
   const [focusUid, setFocusUid] = useState<string | null>(null);
   const [historyMemberUid, setHistoryMemberUid] = useState<string>('');
-  const [showNotifDrawer, setShowNotifDrawer] = useState(false);
-  const [lastReadNotifMs, setLastReadNotifMs] = useState<number>(() => {
-    const raw = Number(localStorage.getItem('ft_last_read_notif') || '0');
-    return Number.isFinite(raw) ? raw : 0;
-  });
 
   // Sync Tailwind dark class on <html>
   useEffect(() => {
@@ -166,8 +202,12 @@ function FamilyTrackApp() {
     }
   }, []);
 
-  // Auth listener
+  // Auth listener (skip when in no-login public share viewer mode)
   useEffect(() => {
+    if (publicShareToken) {
+      setAuthReady(true);
+      return;
+    }
     if (!isFirebaseConfigured) {
       setAuthReady(true);
       return;
@@ -176,67 +216,78 @@ function FamilyTrackApp() {
       setUser(nextUser);
       setAuthReady(true);
       if (!nextUser) {
-        setProfileLoaded(false);
+        setAccountLoaded(false);
+        setMyPublicProfile(null);
         setActiveFamilyId('');
         setMemberships([]);
         setFamilyDoc(null);
         setMembers([]);
+        setMemberProfiles({});
         setLocations({});
         setHistoryPoints([]);
         setSosAlerts([]);
-        setNotifications([]);
-        setSentInvites([]);
-        setPendingEmailInvites([]);
+        setFamilyNotifications([]);
+        setUserNotifications([]);
+        setIncomingRequests([]);
+        setOutgoingRequests([]);
+        setPublicShares([]);
         return;
       }
       try {
-        const { profile, privateInfo } = await syncUserOnSignIn(nextUser, lang);
+        const [{ profile, privateInfo }, directoryProfile] = await Promise.all([
+          syncUserOnSignIn(nextUser, lang),
+          getPublicProfile(nextUser.uid).catch(() => null),
+        ]);
         setLang(profile.language);
         setUserPhone(privateInfo.phone || '');
         setActiveFamilyId(profile.activeFamilyId || '');
         setHistoryMemberUid(nextUser.uid);
-        setProfileLoaded(true);
+        setMyPublicProfile(directoryProfile);
+        setAccountLoaded(true);
       } catch (err) {
         setAuthError(parseFriendlyError(err, lang));
-        setProfileLoaded(true);
+        setAccountLoaded(true);
       }
     });
     return unsub;
-  }, []);
+  }, [publicShareToken]);
 
-  // Resolve expiring ?invite=<token> once signed in
+  // Presence heartbeat every 4 minutes while signed in with a directory profile
   useEffect(() => {
-    if (!user || !pendingInviteParam || !isFirebaseConfigured) return;
+    if (publicShareToken || !user || !myPublicProfile || !isFirebaseConfigured) return;
+    touchProfilePresence(user.uid).catch(() => {});
+    const id = window.setInterval(() => {
+      if (document.visibilityState === 'visible' && navigator.onLine) {
+        touchProfilePresence(user.uid).catch(() => {});
+      }
+    }, 4 * 60 * 1000);
+    return () => window.clearInterval(id);
+  }, [publicShareToken, user, myPublicProfile?.uid]);
+
+  // Resolve legacy expiring ?invite=<token> once signed in
+  useEffect(() => {
+    if (publicShareToken || !user || !pendingInviteParam || !isFirebaseConfigured) return;
     let active = true;
     fetchInvitationById(pendingInviteParam).then((inv) => {
-      if (!active) return;
-      if (!inv) {
-        setLinkInviteError(t(lang, 'inviteInvalid'));
-        setLinkInvite(null);
-        return;
-      }
+      if (!active || !inv) return;
       const expMs = timestampToMillis(inv.expiresAt);
       const userEmail = (user.email || '').toLowerCase();
       const valid =
         inv.status === 'pending' &&
         (expMs === null || expMs > Date.now()) &&
         (inv.targetEmail === '' || inv.targetEmail === userEmail);
-      if (!valid) {
-        setLinkInviteError(t(lang, 'inviteInvalid'));
-        setLinkInvite(null);
-      } else {
+      if (valid) {
         setLinkInvite(inv);
-        setLinkInviteError(null);
       }
     });
     return () => {
       active = false;
     };
-  }, [user, pendingInviteParam, lang]);
+  }, [publicShareToken, user, pendingInviteParam]);
 
   // Listen to user memberships index
   useEffect(() => {
-    if (!authReady || !user || !isFirebaseConfigured) return;
+    if (publicShareToken || !authReady || !user || !isFirebaseConfigured) return;
     const path = `users/${user.uid}/memberships`;
     const q = query(collection(db, path), limit(20));
     const unsub = onSnapshot(
@@ -254,46 +305,77 @@ function FamilyTrackApp() {
       }
     );
     return unsub;
-  }, [authReady, user]);
+  }, [publicShareToken, authReady, user]);
 
-  // Listen to email-targeted pending invitations for signed-in user
+  // Listen to private owner index of public sharing links (NO ownerUid in publicShares)
   useEffect(() => {
-    if (!authReady || !user?.email || !isFirebaseConfigured) return;
-    const emailLower = user.email.trim().toLowerCase();
+    if (publicShareToken || !authReady || !user || !isFirebaseConfigured) return;
+    const path = `users/${user.uid}/shareLinks`;
+    const q = query(collection(db, path), orderBy('createdAt', 'desc'), limit(50));
+    const unsub = onSnapshot(
+      q,
+      (snap) => {
+        setPublicShares(snap.docs.map((d) => d.data() as PublicShare));
+      },
+      () => {
+        // Fallback without orderBy in case older docs lack createdAt
+        setPublicShares([]);
+      }
+    );
+    return unsub;
+  }, [publicShareToken, authReady, user]);
+
+  // Listen to personal notifications inbox
+  useEffect(() => {
+    if (publicShareToken || !authReady || !user || !isFirebaseConfigured) return;
+    const path = `users/${user.uid}/notifications`;
+    const q = query(collection(db, path), orderBy('createdAt', 'desc'), limit(50));
+    const unsub = onSnapshot(
+      q,
+      (snap) => {
+        setUserNotifications(snap.docs.map((d) => d.data() as UserNotification));
+      },
+      () => {
+        // Keep existing UI responsive if inbox query fails transiently
+      }
+    );
+    return unsub;
+  }, [publicShareToken, authReady, user]);
+
+  // Listen to incoming membership requests addressed to the current user
+  useEffect(() => {
+    if (publicShareToken || !authReady || !user || !isFirebaseConfigured) return;
     const q = query(
-      collection(db, 'invitations'),
-      where('targetEmail', '==', emailLower),
-      limit(30)
+      collection(db, 'membershipRequests'),
+      where('targetUid', '==', user.uid),
+      limit(40)
     );
     const unsub = onSnapshot(
       q,
       (snap) => {
-        const now = Date.now();
-        const pending = snap.docs
-          .map((d) => d.data() as Invitation)
-          .filter((inv) => {
-            const expMs = timestampToMillis(inv.expiresAt);
-            return inv.status === 'pending' && (expMs === null || expMs > now);
-          });
-        setPendingEmailInvites(pending);
+        const sorted = snap.docs
+          .map((d) => d.data() as MembershipRequest)
+          .sort((a, b) => (timestampToMillis(b.updatedAt) ?? 0) - (timestampToMillis(a.updatedAt) ?? 0));
+        setIncomingRequests(sorted);
       },
-      (err) => {
-        handleFirestoreError(err, OperationType.LIST, 'invitations');
+      () => {
+        // Keep UI responsive on transient permission or offline errors
       }
     );
     return unsub;
-  }, [authReady, user]);
+  }, [publicShareToken, authReady, user]);
 
   // Real-time listeners scoped strictly to the active family group
   useEffect(() => {
-    if (!authReady || !user || !activeFamilyId || !isFirebaseConfigured) {
+    if (publicShareToken || !authReady || !user || !activeFamilyId || !isFirebaseConfigured) {
       setFamilyDoc(null);
       setMembers([]);
+      setMemberProfiles({});
       setLocations({});
       setHistoryPoints([]);
       setSosAlerts([]);
-      setNotifications([]);
-      setSentInvites([]);
+      setFamilyNotifications([]);
+      setOutgoingRequests([]);
       return;
     }
 
@@ -367,7 +449,7 @@ function FamilyTrackApp() {
           limit(50)
         ),
         (snap) => {
-          setNotifications(snap.docs.map((d) => d.data() as FamilyNotification));
+          setFamilyNotifications(snap.docs.map((d) => d.data() as FamilyNotification));
         },
         (err) => {
           handleFirestoreError(err, OperationType.LIST, `${famPath}/notifications`);
@@ -375,24 +457,42 @@ function FamilyTrackApp() {
       ),
       onSnapshot(
         query(
-          collection(db, 'invitations'),
+          collection(db, 'membershipRequests'),
           where('familyId', '==', activeFamilyId),
           limit(50)
         ),
         (snap) => {
           const sorted = snap.docs
-            .map((d) => d.data() as Invitation)
-            .sort((a, b) => (timestampToMillis(b.createdAt) ?? 0) - (timestampToMillis(a.createdAt) ?? 0));
-          setSentInvites(sorted);
+            .map((d) => d.data() as MembershipRequest)
+            .sort((a, b) => (timestampToMillis(b.updatedAt) ?? 0) - (timestampToMillis(a.updatedAt) ?? 0));
+          setOutgoingRequests(sorted);
         },
-        (err) => {
-          handleFirestoreError(err, OperationType.LIST, 'invitations');
+        () => {
+          // Non-fatal
         }
       ),
     ];
 
     return () => unsubs.forEach((u) => u());
-  }, [authReady, user, activeFamilyId]);
+  }, [publicShareToken, authReady, user, activeFamilyId]);
+
+  // Fetch public profiles (@username + online status) for current family members
+  useEffect(() => {
+    if (publicShareToken || !user || members.length === 0) return;
+    let active = true;
+    const uids = members.map((m) => m.uid);
+    fetchProfilesByIds(uids).then((profilesMap) => {
+      if (!active) return;
+      setMemberProfiles((prev) => ({
+        ...prev,
+        ...profilesMap,
+        ...(myPublicProfile ? { [myPublicProfile.uid]: myPublicProfile } : {}),
+      }));
+    });
+    return () => {
+      active = false;
+    };
+  }, [publicShareToken, user, members, myPublicProfile]);
 
   const myMember = useMemo(
     () => members.find((m) => m.uid === user?.uid) || null,
@@ -401,10 +501,27 @@ function FamilyTrackApp() {
   const isAdmin = myMember?.role === 'admin';
   const mySharingStatus = myMember?.sharingStatus || 'stopped';
 
+  const activeShareTokens = useMemo(() => {
+    const now = Date.now();
+    return publicShares
+      .filter((s) => {
+        const expMs = timestampToMillis(s.expiresAt);
+        return s.sharingEnabled && (expMs === null || expMs > now);
+      })
+      .map((s) => s.token);
+  }, [publicShares]);
+
   const geo = useGeolocationSharing({
-    user,
+    user: publicShareToken ? null : user,
     familyId: activeFamilyId,
     serverSharingStatus: mySharingStatus,
+    isOnline,
+  });
+
+  const shareGps = usePublicShareGps({
+    user: publicShareToken ? null : user,
+    activeShareTokens,
+    activeFamilyId,
     isOnline,
   });
 
@@ -413,11 +530,20 @@ function FamilyTrackApp() {
     [sosAlerts]
   );
 
-  const unreadNotifCount = useMemo(
-    () =>
-      notifications.filter((n) => (timestampToMillis(n.createdAt) ?? 0) > lastReadNotifMs).length,
-    [notifications, lastReadNotifMs]
+  const pendingIncomingCount = useMemo(
+    () => incomingRequests.filter((r) => r.status === 'pending').length,
+    [incomingRequests]
   );
+
+  const unreadNotifCount = useMemo(
+    () => userNotifications.filter((n) => !n.read).length,
+    [userNotifications]
+  );
+
+  const familyName =
+    familyDoc?.name ||
+    memberships.find((m) => m.familyId === activeFamilyId)?.familyName ||
+    'FamilyTrack';
 
   const handleLanguageChange = async (next: Language) => {
     setLang(next);
@@ -447,7 +573,59 @@ function FamilyTrackApp() {
     await signOut(auth);
   };
 
-  const handleAcceptInvite = async (invite: Invitation) => {
+  const handleSaveProfile = useCallback(
+    async (draft: { username: string; displayName: string; photoURL: string; bio: string }) => {
+      if (!user) return;
+      const updated = await savePublicProfile({
+        user,
+        username: draft.username,
+        displayName: draft.displayName,
+        photoURL: draft.photoURL,
+        bio: draft.bio,
+        memberFamilyIds: memberships.map((m) => m.familyId),
+      });
+      setMyPublicProfile(updated);
+      setMemberProfiles((prev) => ({ ...prev, [updated.uid]: updated }));
+    },
+    [user, memberships]
+  );
+
+  const handleSendMembershipRequest = async (
+    target: PublicProfile,
+    famId: string,
+    famName: string
+  ) => {
+    if (!user || !myPublicProfile) return;
+    await sendMembershipRequest({
+      familyId: famId,
+      familyName: famName,
+      requester: user,
+      requesterProfile: myPublicProfile,
+      targetProfile: target,
+    });
+  };
+
+  const handleAcceptMembershipRequest = async (req: MembershipRequest) => {
+    if (!user || !myPublicProfile) return;
+    const fid = await acceptMembershipRequest({
+      user,
+      profile: myPublicProfile,
+      request: req,
+      phone: userPhone,
+    });
+    setActiveFamilyId(fid);
+  };
+
+  const handleDeclineMembershipRequest = async (req: MembershipRequest) => {
+    if (!user || !myPublicProfile) return;
+    await declineMembershipRequest({
+      user,
+      profile: myPublicProfile,
+      request: req,
+    });
+  };
+
+  const handleAcceptLegacyInvite = async (invite: Invitation) => {
     if (!user) return;
     const fid = await acceptInvitation(user, invite, userPhone);
     setActiveFamilyId(fid);
@@ -467,7 +645,6 @@ function FamilyTrackApp() {
         accuracy: sample.accuracy,
       };
     } catch {
-      // Honest fallback if permission denied or GPS unavailable
       loc = null;
     }
     await sendSosAlert({
@@ -479,6 +656,43 @@ function FamilyTrackApp() {
     });
   };
 
+  const handleCreateShare = async (expiresInHours: number | null): Promise<PublicShare> => {
+    if (!user) throw new Error('Please sign in again.');
+    let initialCoords = shareGps.coords
+      ? {
+          latitude: shareGps.coords.latitude,
+          longitude: shareGps.coords.longitude,
+          accuracy: shareGps.coords.accuracy,
+        }
+      : null;
+    if (!initialCoords && shareGps.gpsAvailable) {
+      try {
+        const fresh = await shareGps.requestPosition();
+        initialCoords = {
+          latitude: fresh.latitude,
+          longitude: fresh.longitude,
+          accuracy: fresh.accuracy,
+        };
+      } catch {
+        initialCoords = null;
+      }
+    }
+    return createPublicShare({ user, expiresInHours, initialCoords });
+  };
+
+  // No-login public share viewer route (?share=TOKEN)
+  if (publicShareToken) {
+    return (
+      <PublicShareViewer
+        token={publicShareToken}
+        lang={lang}
+        onToggleLang={() => handleLanguageChange(lang === 'en' ? 'bn' : 'en')}
+        mapStyle={mapStyle}
+        onToggleMapStyle={() => setMapStyle((s) => (s === 'light' ? 'dark' : 'light'))}
+      />
+    );
+  }
+
   if (!isFirebaseConfigured) {
     return (
       <ConfigMissingView
@@ -488,7 +702,7 @@ function FamilyTrackApp() {
     );
   }
 
-  if (!authReady || (user && !profileLoaded)) {
+  if (!authReady || (user && !accountLoaded)) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-[#F4F6F9] dark:bg-[#0B1220]">
         <div className="text-center">
@@ -512,53 +726,44 @@ function FamilyTrackApp() {
     );
   }
 
-  if (!activeFamilyId && memberships.length === 0) {
+  if (!myPublicProfile) {
     return (
-      <OnboardingView
+      <ProfileSetupView
         user={user}
         lang={lang}
         onToggleLang={() => handleLanguageChange(lang === 'en' ? 'bn' : 'en')}
         onSignOut={handleSignOut}
-        pendingEmailInvites={pendingEmailInvites}
-        linkInvite={linkInvite}
-        linkInviteError={linkInviteError}
-        onClearLinkInvite={() => {
-          setLinkInvite(null);
-          setLinkInviteError(null);
-          setPendingInviteParam('');
-          clearInviteParamFromUrl();
-        }}
-        onCreateFamily={async (name) => {
-          const fid = await createFamilyGroup(user, name, userPhone);
-          setActiveFamilyId(fid);
-        }}
-        onAcceptInvite={handleAcceptInvite}
-        onRejectInvite={async (inv) => {
-          await rejectInvitation(user, inv.id);
+        onProfileCreated={(created) => {
+          setMyPublicProfile(created);
+          setMemberProfiles((prev) => ({ ...prev, [created.uid]: created }));
+          setActiveTab(activeFamilyId ? 'map' : 'people');
         }}
       />
     );
   }
 
-  const navItems: { id: TabId; label: string; icon: typeof MapIcon }[] = [
+  const sidebarItems: { id: TabId; label: string; icon: typeof MapIcon; badge?: number; tone?: 'red' | 'blue' }[] = [
     { id: 'map', label: t(lang, 'navMap'), icon: MapIcon },
+    { id: 'people', label: t(lang, 'navPeople'), icon: Search, badge: pendingIncomingCount || undefined, tone: 'blue' },
     { id: 'family', label: t(lang, 'navFamily'), icon: Users },
+    { id: 'notifications', label: t(lang, 'notifications'), icon: Bell, badge: unreadNotifCount || undefined, tone: 'blue' },
     { id: 'history', label: t(lang, 'navHistory'), icon: History },
-    { id: 'sos', label: t(lang, 'navSos'), icon: AlertTriangle },
+    { id: 'sos', label: t(lang, 'navSos'), icon: AlertTriangle, badge: activeSosAlerts.length || undefined, tone: 'red' },
+    { id: 'shares', label: t(lang, 'navShares'), icon: Link2, badge: activeShareTokens.length || undefined, tone: 'blue' },
     { id: 'settings', label: t(lang, 'navSettings'), icon: Settings },
   ];
 
-  const familyName = familyDoc?.name || memberships.find((m) => m.familyId === activeFamilyId)?.familyName || 'FamilyTrack';
+  const mobileNavItems: { id: TabId; label: string; icon: typeof MapIcon; badge?: number; tone?: 'red' | 'blue' }[] = [
+    { id: 'map', label: t(lang, 'navMap'), icon: MapIcon },
+    { id: 'people', label: t(lang, 'navPeople'), icon: Search, badge: pendingIncomingCount || undefined, tone: 'blue' },
+    { id: 'family', label: t(lang, 'navFamily'), icon: Users },
+    { id: 'sos', label: t(lang, 'navSos'), icon: AlertTriangle, badge: activeSosAlerts.length || undefined, tone: 'red' },
+    { id: 'settings', label: t(lang, 'navSettings'), icon: Settings },
+  ];
 
-  const openNotifications = () => {
-    setShowNotifDrawer(true);
-  };
+  const activeTitle = sidebarItems.find((i) => i.id === activeTab)?.label || 'FamilyTrack';
 
-  const markAllRead = () => {
-    const now = Date.now();
-    setLastReadNotifMs(now);
-    localStorage.setItem('ft_last_read_notif', String(now));
-  };
+  const hasActiveFamily = Boolean(activeFamilyId);
 
   return (
     <div className="min-h-screen flex bg-[#F4F6F9] dark:bg-[#0B1220] text-slate-900 dark:text-slate-100">
@@ -571,8 +776,8 @@ function FamilyTrackApp() {
           <span className="text-lg font-bold tracking-tight">FamilyTrack</span>
         </div>
 
-        <nav className="flex-1 px-3 py-5 space-y-1">
-          {navItems.map((item) => {
+        <nav className="flex-1 px-3 py-5 space-y-1 overflow-y-auto">
+          {sidebarItems.map((item) => {
             const Icon = item.icon;
             const active = activeTab === item.id;
             const isSos = item.id === 'sos';
@@ -581,7 +786,7 @@ function FamilyTrackApp() {
                 key={item.id}
                 type="button"
                 onClick={() => setActiveTab(item.id)}
-                className={`w-full min-h-[44px] flex items-center justify-between gap-3 rounded-xl px-4 py-2.5 text-sm font-medium transition-colors whitespace-nowrap ${
+                className={`w-full min-h-[42px] flex items-center justify-between gap-3 rounded-xl px-4 py-2 text-sm font-medium transition-colors whitespace-nowrap ${
                   active
                     ? isSos
                       ? 'bg-red-600 text-white'
@@ -589,13 +794,17 @@ function FamilyTrackApp() {
                     : 'text-slate-300 hover:bg-white/10 hover:text-white'
                 }`}
               >
-                <span className="flex items-center gap-3">
+                <span className="flex items-center gap-3 min-w-0">
                   <Icon className="h-4 w-4 shrink-0" />
-                  <span>{item.label}</span>
+                  <span className="truncate">{item.label}</span>
                 </span>
-                {isSos && activeSosAlerts.length > 0 && (
-                  <span className="text-xs font-mono font-bold tabular-nums">
-                    {activeSosAlerts.length}
+                {item.badge && item.badge > 0 && (
+                  <span
+                    className={`min-w-[20px] h-5 rounded-full px-1.5 text-[11px] font-bold flex items-center justify-center tabular-nums ${
+                      item.tone === 'red' ? 'bg-red-500 text-white' : 'bg-white/20 text-white'
+                    }`}
+                  >
+                    {item.badge > 99 ? '99+' : item.badge}
                   </span>
                 )}
               </button>
@@ -605,12 +814,14 @@ function FamilyTrackApp() {
 
         <div className="p-4 border-t border-white/10">
           <div className="flex items-center gap-3">
-            <Avatar name={user.displayName || 'User'} photoURL={user.photoURL || ''} size="sm" />
+            <Avatar
+              name={myPublicProfile.displayName || user.displayName || 'User'}
+              photoURL={myPublicProfile.photoURL || user.photoURL || ''}
+              size="sm"
+            />
             <div className="min-w-0">
-              <p className="text-sm font-medium text-white truncate">{user.displayName}</p>
-              <p className="text-xs text-slate-400 truncate">
-                {isAdmin ? t(lang, 'adminRole') : t(lang, 'memberRole')}
-              </p>
+              <p className="text-sm font-medium text-white truncate">{myPublicProfile.displayName}</p>
+              <p className="text-xs text-slate-400 truncate">@{myPublicProfile.username}</p>
             </div>
           </div>
         </div>
@@ -623,16 +834,37 @@ function FamilyTrackApp() {
           <div className="flex items-center gap-2.5 min-w-0">
             <MapPin className="h-5 w-5 text-blue-600 dark:text-blue-400 lg:hidden shrink-0" />
             <h1 className="text-base font-semibold text-slate-900 dark:text-white truncate">
-              {navItems.find((i) => i.id === activeTab)?.label || 'FamilyTrack'}
+              {activeTitle}
             </h1>
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
-              onClick={openNotifications}
+              onClick={() => setActiveTab('shares')}
+              aria-label={t(lang, 'navShares')}
+              className={`lg:hidden relative min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-xl border transition-colors ${
+                activeTab === 'shares'
+                  ? 'border-blue-600 bg-blue-50 dark:bg-blue-950/50 text-blue-600 dark:text-blue-400'
+                  : 'border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800'
+              }`}
+            >
+              <Link2 className="h-4 w-4" />
+              {activeShareTokens.length > 0 && (
+                <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] rounded-full bg-emerald-600 text-white text-[10px] font-bold flex items-center justify-center px-1 tabular-nums">
+                  {activeShareTokens.length > 9 ? '9+' : activeShareTokens.length}
+                </span>
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('notifications')}
               aria-label={t(lang, 'notifications')}
-              className="relative min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-xl border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800"
+              className={`relative min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-xl border transition-colors ${
+                activeTab === 'notifications'
+                  ? 'border-blue-600 bg-blue-50 dark:bg-blue-950/50 text-blue-600 dark:text-blue-400'
+                  : 'border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800'
+              }`}
             >
               <Bell className="h-4 w-4" />
               {unreadNotifCount > 0 && (
@@ -671,7 +903,7 @@ function FamilyTrackApp() {
           </div>
         )}
 
-        {/* Pending Invite Link Banner for users already in a family */}
+        {/* Legacy Invite Link Banner */}
         {linkInvite && (
           <div className="mx-4 sm:mx-6 mt-4 rounded-xl border border-blue-200 dark:border-blue-800 bg-blue-50 dark:bg-blue-950/50 p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
             <div className="text-sm text-blue-950 dark:text-blue-100">
@@ -681,7 +913,7 @@ function FamilyTrackApp() {
             <div className="flex items-center gap-2 shrink-0">
               <button
                 type="button"
-                onClick={() => handleAcceptInvite(linkInvite)}
+                onClick={() => handleAcceptLegacyInvite(linkInvite)}
                 className="min-h-[36px] rounded-lg bg-blue-600 px-3.5 py-1.5 text-xs font-semibold text-white"
               >
                 {t(lang, 'acceptInvite')}
@@ -702,72 +934,144 @@ function FamilyTrackApp() {
         )}
 
         <main className="flex-1 p-4 sm:p-6 pb-24 lg:pb-8 max-w-7xl w-full mx-auto">
-          {activeTab === 'map' && (
-            <FamilyMapView
+          {activeTab === 'map' &&
+            (hasActiveFamily ? (
+              <FamilyMapView
+                lang={lang}
+                familyName={familyName}
+                currentUid={user.uid}
+                members={members}
+                memberProfiles={memberProfiles}
+                locations={locations}
+                mapStyle={mapStyle}
+                onToggleMapStyle={() => setMapStyle((s) => (s === 'light' ? 'dark' : 'light'))}
+                focusUid={focusUid}
+                onClearFocusUid={() => setFocusUid(null)}
+                mySharingStatus={mySharingStatus}
+                isLocating={geo.isLocating}
+                geoError={geo.geoError}
+                onClearGeoError={geo.clearGeoError}
+                onStartSharing={geo.startSharing}
+                onPauseSharing={geo.pauseSharing}
+                onStopSharing={geo.stopSharing}
+                onRefreshNow={() => geo.captureAndUpload(true)}
+                onViewMemberHistory={(uid) => {
+                  setHistoryMemberUid(uid);
+                  setActiveTab('history');
+                }}
+              />
+            ) : (
+              <div className="max-w-lg mx-auto rounded-2xl bg-white dark:bg-[#131D31] border border-slate-200 dark:border-slate-800 p-7 text-center space-y-4">
+                <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400">
+                  <Users className="h-6 w-6" />
+                </div>
+                <h2 className="text-lg font-semibold text-slate-900 dark:text-white">
+                  {t(lang, 'noFamilyForMapTitle')}
+                </h2>
+                <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+                  {t(lang, 'noFamilyForMapDesc')}
+                </p>
+                <div className="flex flex-wrap items-center justify-center gap-2.5 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('family')}
+                    className="min-h-[42px] rounded-xl bg-blue-600 hover:bg-blue-700 px-5 py-2 text-sm font-semibold text-white"
+                  >
+                    {t(lang, 'navFamily')}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('people')}
+                    className="min-h-[42px] rounded-xl border border-slate-300 dark:border-slate-700 px-5 py-2 text-sm font-medium text-slate-700 dark:text-slate-200"
+                  >
+                    {t(lang, 'navPeople')}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('shares')}
+                    className="min-h-[42px] rounded-xl border border-slate-300 dark:border-slate-700 px-5 py-2 text-sm font-medium text-slate-700 dark:text-slate-200"
+                  >
+                    {t(lang, 'navShares')}
+                  </button>
+                </div>
+              </div>
+            ))}
+
+          {activeTab === 'people' && (
+            <PeopleView
               lang={lang}
-              familyName={familyName}
               currentUid={user.uid}
+              myProfile={myPublicProfile}
+              memberships={memberships}
+              activeFamilyId={activeFamilyId}
               members={members}
-              locations={locations}
-              mapStyle={mapStyle}
-              onToggleMapStyle={() => setMapStyle((s) => (s === 'light' ? 'dark' : 'light'))}
-              focusUid={focusUid}
-              onClearFocusUid={() => setFocusUid(null)}
-              mySharingStatus={mySharingStatus}
-              isLocating={geo.isLocating}
-              geoError={geo.geoError}
-              onClearGeoError={geo.clearGeoError}
-              onStartSharing={geo.startSharing}
-              onPauseSharing={geo.pauseSharing}
-              onStopSharing={geo.stopSharing}
-              onRefreshNow={() => geo.captureAndUpload(true)}
-              onViewMemberHistory={(uid) => {
-                setHistoryMemberUid(uid);
-                setActiveTab('history');
+              incomingRequests={incomingRequests}
+              outgoingRequests={outgoingRequests}
+              onSendRequest={handleSendMembershipRequest}
+              onAcceptRequest={handleAcceptMembershipRequest}
+              onDeclineRequest={handleDeclineMembershipRequest}
+              onCancelRequest={cancelMembershipRequest}
+              onCreateFamily={async (name) => {
+                const fid = await createFamilyGroup(user, name, userPhone);
+                setActiveFamilyId(fid);
               }}
             />
           )}
 
           {activeTab === 'family' && (
-            <FamilyView
+            <FamilyManagementView
               lang={lang}
               user={user}
               familyId={activeFamilyId}
               familyName={familyName}
               memberships={memberships}
               members={members}
-              sentInvites={sentInvites}
+              memberProfiles={memberProfiles}
+              incomingRequests={incomingRequests}
+              outgoingRequests={outgoingRequests}
               isAdmin={isAdmin}
               onSwitchFamily={async (fid) => {
                 setActiveFamilyId(fid);
                 await updateUserActiveFamily(user.uid, fid);
               }}
-              onCreateAnotherFamily={async (name) => {
+              onCreateFamily={async (name) => {
                 const fid = await createFamilyGroup(user, name, userPhone);
                 setActiveFamilyId(fid);
               }}
               onRenameFamily={(name) => renameFamilyGroup(activeFamilyId, name)}
-              onCreateInvite={({ targetEmail, roleToGrant, expiresInDays }) =>
-                createInvitation({
-                  familyId: activeFamilyId,
-                  familyName,
-                  actor: user,
-                  targetEmail,
-                  roleToGrant: roleToGrant as MemberRole,
-                  expiresInDays,
-                })
-              }
-              onRevokeInvite={revokeInvitation}
               onToggleRole={(m) =>
                 updateMemberRole(activeFamilyId, m.uid, m.role === 'admin' ? 'member' : 'admin')
               }
               onRemoveMember={(m) =>
-                removeFamilyMember(activeFamilyId, m.uid, m.displayName, user)
+                removeFamilyMember(activeFamilyId, m.uid, m.displayName, user, familyName)
               }
               onLeaveFamily={async () => {
                 await leaveFamilyGroup(activeFamilyId, user);
                 setActiveFamilyId('');
               }}
+              onAcceptRequest={handleAcceptMembershipRequest}
+              onDeclineRequest={handleDeclineMembershipRequest}
+              onCancelRequest={cancelMembershipRequest}
+              onGoToPeople={() => setActiveTab('people')}
+            />
+          )}
+
+          {activeTab === 'notifications' && (
+            <NotificationsView
+              lang={lang}
+              userNotifications={userNotifications}
+              familyNotifications={familyNotifications}
+              incomingRequests={incomingRequests}
+              onMarkAllRead={() =>
+                markAllUserNotificationsRead(
+                  user.uid,
+                  userNotifications.filter((n) => !n.read).map((n) => n.id)
+                )
+              }
+              onMarkOneRead={(notifId) => markUserNotificationRead(user.uid, notifId)}
+              onDeleteOne={(notifId) => deleteUserNotification(user.uid, notifId)}
+              onAcceptRequest={handleAcceptMembershipRequest}
+              onDeclineRequest={handleDeclineMembershipRequest}
             />
           )}
 
@@ -780,7 +1084,9 @@ function FamilyTrackApp() {
               onSelectMemberUid={setHistoryMemberUid}
               historyPoints={historyPoints}
               mapStyle={mapStyle}
-              onCleanupOldHistory={() => cleanupOldOwnHistory(activeFamilyId, user.uid)}
+              onCleanupOldHistory={() =>
+                activeFamilyId ? cleanupOldOwnHistory(activeFamilyId, user.uid) : Promise.resolve(0)
+              }
             />
           )}
 
@@ -801,9 +1107,33 @@ function FamilyTrackApp() {
             />
           )}
 
+          {activeTab === 'shares' && (
+            <ShareLinksView
+              lang={lang}
+              shares={publicShares}
+              permission={shareGps.permission}
+              gpsAvailable={shareGps.gpsAvailable}
+              isLocating={shareGps.isLocating}
+              coords={shareGps.coords}
+              geoError={shareGps.geoError}
+              onClearGeoError={shareGps.clearGeoError}
+              onCreateShare={handleCreateShare}
+              onRefreshLocation={async () => {
+                await shareGps.refreshLocation();
+              }}
+              onToggleShareEnabled={setPublicShareEnabled}
+              onDisableAllActive={() => disableAllPublicShares(activeShareTokens)}
+              onDeleteShare={deletePublicShare}
+              onPublishMessage={(msg) => publishOwnerMessage(activeShareTokens, msg)}
+            />
+          )}
+
           {activeTab === 'settings' && (
             <SettingsView
               user={user}
+              profile={myPublicProfile}
+              onSaveProfile={handleSaveProfile}
+              onOpenShareLinks={() => setActiveTab('shares')}
               lang={lang}
               onChangeLang={handleLanguageChange}
               theme={theme}
@@ -823,13 +1153,13 @@ function FamilyTrackApp() {
         </main>
       </div>
 
-      {/* Mobile Fixed Bottom Navigation (≤ 15% height cap) */}
+      {/* Mobile Fixed Bottom Navigation */}
       <nav
         aria-label="Primary"
         className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 dark:bg-[#131D31]/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-800 pb-safe"
       >
         <div className="grid grid-cols-5 h-16">
-          {navItems.map((item) => {
+          {mobileNavItems.map((item) => {
             const Icon = item.icon;
             const active = activeTab === item.id;
             const isSos = item.id === 'sos';
@@ -847,26 +1177,21 @@ function FamilyTrackApp() {
                 }`}
               >
                 <Icon className="h-5 w-5" />
-                <span className="text-[10px] font-medium tracking-tight whitespace-nowrap">
+                <span className="text-[10px] font-medium tracking-tight whitespace-nowrap truncate max-w-full px-1">
                   {item.label}
                 </span>
-                {isSos && activeSosAlerts.length > 0 && (
-                  <span className="absolute top-2 right-4 h-2 w-2 rounded-full bg-red-600" />
+                {item.badge && item.badge > 0 && (
+                  <span
+                    className={`absolute top-1.5 right-3.5 h-2 w-2 rounded-full ${
+                      item.tone === 'red' ? 'bg-red-600' : 'bg-blue-600'
+                    }`}
+                  />
                 )}
               </button>
             );
           })}
         </div>
       </nav>
-
-      <NotificationsDrawer
-        open={showNotifDrawer}
-        lang={lang}
-        notifications={notifications}
-        lastReadMs={lastReadNotifMs}
-        onMarkAllRead={markAllRead}
-        onClose={() => setShowNotifDrawer(false)}
-      />
     </div>
   );
 }
